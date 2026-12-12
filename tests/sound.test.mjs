@@ -42,6 +42,11 @@ test('ohne Audio-Unterstützung läuft nichts und wirft keinen Fehler', () => {
     sound.playBadge('gold');
     sound.playPlace(5);
     sound.playUnitDone();
+    sound.playDrop();
+    sound.playBump(3, 320);
+    sound.playMerge(4, 2);
+    sound.playMerge(10, 2, { doubleWhale: true });
+    sound.playDangerTick(0.75);
   });
 });
 

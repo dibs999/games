@@ -1,0 +1,408 @@
+/* Tier-Suika: Layout, HUD, Spielfeld-Container, Evolutionsleiste und Tier-Sammlung. */
+
+.suika-hud {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin: 8px 12px 0;
+}
+
+.hud-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 5px 10px 4px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 2px solid var(--line);
+  box-shadow: 0 3px 0 var(--surface-edge);
+}
+
+.suika-hud > .hud-card:nth-child(1),
+.suika-hud > .hud-card:nth-child(2) {
+  flex: 1 1 0;
+}
+
+.hud-label {
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+
+.hud-card strong {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-next {
+  padding: 4px 10px;
+}
+
+.hud-next-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 1px;
+}
+
+#next-canvas {
+  display: block;
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+.hud-next-name {
+  color: var(--text);
+  font-weight: 900;
+  font-size: 13px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.hud-restart {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 2px solid var(--line);
+  box-shadow: 0 3px 0 var(--surface-edge);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 14.5px;
+  white-space: nowrap;
+}
+
+.hud-restart .ico {
+  width: 17px;
+  height: 17px;
+}
+
+.hud-restart:hover {
+  border-color: var(--accent);
+}
+
+.hud-restart:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--surface-edge);
+}
+
+.hud-restart.is-confirming {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 3px 0 var(--accent-edge);
+  color: var(--on-accent);
+}
+
+/* ---------- Spielfeld ---------- */
+
+.suika-main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 6px 10px 10px;
+  container-type: size;
+}
+
+.suika-stage {
+  position: relative;
+  width: min(calc(100cqw - 10px), calc((100cqh - 8px) * 360 / 560));
+  aspect-ratio: 360 / 560;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--surface);
+  border: 3px solid var(--line);
+  box-shadow: 0 6px 0 var(--surface-edge);
+}
+
+#suika-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+
+.suika-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--page-bg) 74%, transparent);
+  backdrop-filter: blur(4px);
+}
+
+.suika-overlay-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(290px, 100%);
+  padding: 18px 16px 16px;
+  border-radius: 24px;
+  background: var(--surface);
+  border: 2px solid var(--line);
+  box-shadow: 0 5px 0 var(--surface-edge), 0 14px 34px var(--shadow);
+  text-align: center;
+}
+
+.suika-overlay-emoji {
+  font-size: 48px;
+  line-height: 1.05;
+}
+
+.suika-overlay-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 24px;
+  line-height: 1.1;
+}
+
+.suika-overlay-text {
+  margin: 0;
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.suika-overlay-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.suika-overlay-actions .button {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 15px;
+}
+
+/* ---------- Hilfe & Sammlung ---------- */
+
+.suika-help-animals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 8px 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.suika-help-animals li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  border: 1.5px solid var(--line);
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.suika-help-animals canvas {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.suika-help-animals small {
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.suika-collection {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.suika-collection li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 4px 7px;
+  border-radius: 14px;
+  background: var(--surface-soft);
+  border: 2px solid var(--line);
+  text-align: center;
+}
+
+.suika-collection li canvas {
+  width: 32px;
+  height: 32px;
+}
+
+.suika-collection li span {
+  font-weight: 800;
+  font-size: 11.5px;
+  line-height: 1.15;
+}
+
+.suika-collection li.is-locked canvas {
+  opacity: 0.28;
+  filter: grayscale(1);
+}
+
+.suika-collection li.is-locked span {
+  color: var(--muted);
+}
+
+.suika-collection li.is-unlocked {
+  border-color: color-mix(in srgb, var(--correct) 45%, var(--line));
+}
+
+#stats-dialog #result-section[hidden] + .dialog-tabs {
+  margin-top: 38px;
+}
+
+/* ---------- Kleine und flache Bildschirme ---------- */
+
+@media (max-width: 420px) {
+  .suika-shell .game-header {
+    gap: 4px;
+  }
+
+  .suika-shell .profile-chip {
+    font-size: 14px;
+    padding: 3px 8px 3px 3px;
+  }
+
+  .suika-shell .logo-mini {
+    font-size: 20px;
+  }
+
+  .suika-shell .logo-mini .lt {
+    width: 26px;
+    height: 26px;
+    padding-top: 2px;
+    border-radius: 8px;
+    font-size: 17px;
+  }
+}
+
+@media (max-width: 400px) {
+  .suika-hud {
+    gap: 5px;
+    margin: 6px 8px 0;
+  }
+
+  .hud-card {
+    padding: 4px 8px;
+    border-radius: 13px;
+  }
+
+  .hud-card strong {
+    font-size: 17px;
+  }
+
+  .hud-next-name {
+    display: none;
+  }
+
+  .hud-restart {
+    padding: 0 9px;
+    border-radius: 13px;
+  }
+}
+
+@media (max-height: 660px) {
+  .suika-shell .game-header {
+    height: 48px;
+  }
+
+  .suika-shell .mode-tabs {
+    margin-top: 2px;
+    padding: 3px;
+  }
+
+  .suika-shell .mode-tab {
+    min-height: 34px;
+    font-size: 14.5px;
+  }
+
+  .suika-hud {
+    margin-top: 4px;
+  }
+
+  .hud-card strong {
+    font-size: 17px;
+  }
+}
+
+/* Handy quer: Box links, Bedienung rechts. */
+@media (orientation: landscape) and (max-height: 540px) {
+  #game-screen.suika-shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(240px, 0.9fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "header header"
+      "main tabs"
+      "main hud";
+    align-content: start;
+    max-width: 920px;
+  }
+
+  .suika-shell .game-header {
+    grid-area: header;
+    height: 48px;
+  }
+
+  .suika-shell .mode-tabs {
+    grid-area: tabs;
+    margin: 4px 12px 0 4px;
+  }
+
+  .suika-shell .mode-tab {
+    min-height: 34px;
+    font-size: 14px;
+  }
+
+  .suika-shell .suika-hud {
+    grid-area: hud;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-self: start;
+    margin: 8px 12px 0 4px;
+  }
+
+  .suika-shell .suika-main {
+    grid-area: main;
+    padding: 4px 8px 8px 12px;
+  }
+}

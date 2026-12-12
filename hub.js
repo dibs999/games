@@ -23,6 +23,7 @@ import { crosswordAchievements, gameProgress as crosswordProgress } from './cros
 import { numbersAchievements, gameProgress as numbersProgress } from './numbers/data.js';
 import { dailyDifficulty as numbersDifficulty, DIFFICULTIES as NUMBERS_LEVELS } from './numbers/logic.js';
 import { dailyDifficulty as crosswordDifficulty, DIFFICULTIES as CROSSWORD_LEVELS } from './crossword/logic.js';
+import { suikaAchievements, formatScore } from './suika/data.js';
 
 const els = {
   profileScreen: $('profile-screen'),
@@ -128,6 +129,30 @@ const GAMES = [
     status: (data) => puzzleStatus(data, 'numbers', numbersProgress, numbersDifficulty, NUMBERS_LEVELS),
     doneToday: (data) => data.numbers.daily?.day === state.today && data.numbers.daily.status === 'won',
   },
+  {
+    id: 'suika',
+    href: 'suika/',
+    name: 'Tier-Suika',
+    text: 'Tiere stapeln und verschmelzen bis zum Wal',
+    icon:
+      '<svg class="game-icon-svg" viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="3" width="42" height="42" rx="9" class="gi-bg"/><circle cx="24" cy="25" r="14" fill="#2c8ed4" stroke="#144c7c" stroke-width="2"/><path d="M11 28q6-4 13 0t13 0a13.5 13.5 0 0 1-26 0z" fill="#b4ebfc"/><circle cx="18" cy="23" r="1.8" fill="#ffffff"/><circle cx="30" cy="23" r="1.8" fill="#ffffff"/><circle cx="18" cy="23" r="1" fill="#144c7c"/><circle cx="30" cy="23" r="1" fill="#144c7c"/><path d="M21 27q3 2.5 6 0" fill="none" stroke="#144c7c" stroke-width="1.8" stroke-linecap="round"/><path d="M24 14q-2.5-4.5-5-3M24 14q2.5-4.5 5-3" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/></svg>',
+    status(data) {
+      const pills = [];
+      const daily = data.suika.daily;
+      if (daily?.day === state.today && daily.status === 'over') {
+        pills.push({ text: `Heute ✓ ${formatScore(daily.score)} Pkt.`, kind: 'win' });
+      } else if (daily?.day === state.today && daily.drops > 0) {
+        pills.push({ text: 'Heute läuft', kind: 'open' });
+      } else {
+        pills.push({ text: 'Heute offen', kind: 'open' });
+      }
+      if (data.suika.stats.bestScore > 0) {
+        pills.push({ text: `Rekord ${formatScore(data.suika.stats.bestScore)}`, kind: 'badge' });
+      }
+      return pills;
+    },
+    doneToday: (data) => data.suika.daily?.day === state.today && data.suika.daily.status === 'over',
+  },
 ];
 
 // Stand eines Rätselspiels mit Tagesrätsel (Abschnitt im Profil): gelöst mit Zeit, läuft oder offen mit Stufe.
@@ -139,7 +164,13 @@ function puzzleStatus(data, section, progress, levelOf, levels) {
 }
 
 function earnedBadges(data) {
-  return [...wordleAchievements(data), ...sudokuAchievements(data), ...crosswordAchievements(data), ...numbersAchievements(data)].filter((a) => a.earned).length;
+  return [
+    ...wordleAchievements(data),
+    ...sudokuAchievements(data),
+    ...crosswordAchievements(data),
+    ...numbersAchievements(data),
+    ...suikaAchievements(data),
+  ].filter((a) => a.earned).length;
 }
 
 // ---------- Profile ----------

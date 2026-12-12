@@ -335,3 +335,110 @@ export function playUnitDone() {
     strike(ctx, out, { freq, at: 0.08 + i * 0.07, duration: 0.8, volume: 0.16, partials: BELL });
   });
 }
+
+// Gleitender Ton für spielerische Plopp- und Blubb-Geräusche beim Tier-Suika.
+function chirp(ctx, out, { from, to, at = 0, duration = 0.08, volume = 0.22, type = 'sine' }) {
+  const start = ctx.currentTime + at;
+  const osc = ctx.createOscillator();
+  osc.type = type;
+  osc.frequency.setValueAtTime(Math.max(20, from), start);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), start + duration);
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), start + Math.min(0.01, duration * 0.25));
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+  osc.connect(gain).connect(out);
+  osc.start(start);
+  osc.stop(start + duration + 0.03);
+}
+
+// Tier-Suika: weiches Blubb-Plopp beim Fallenlassen eines Tiers.
+export function playDrop() {
+  const ctx = audio();
+  if (!ctx) return;
+  const out = output(ctx, { space: 0.12 });
+  const vary = 1 + (Math.random() - 0.5) * 0.08;
+  click(ctx, out, { freq: 2000 * vary, q: 1.1, duration: 0.022, volume: 0.1 });
+  chirp(ctx, out, { from: 460 * vary, to: 285 * vary, duration: 0.055, volume: 0.18 });
+  strike(ctx, out, { freq: 340 * vary, at: 0.012, duration: 0.11, volume: 0.12, partials: WOOD });
+}
+
+// Tier-Suika: sanftes Aufprall-Klopfen beim Landen oder Zusammenstoßen (tiefer bei größeren Tieren).
+export function playBump(tier = 0, speed = 300) {
+  const ctx = audio();
+  if (!ctx) return;
+  const clampedTier = Math.max(0, Math.min(10, Math.round(tier)));
+  const strength = Math.max(0.2, Math.min(1, (Number(speed) - 180) / 520));
+  const freq = (340 - clampedTier * 22) * (1 + (Math.random() - 0.5) * 0.06);
+  const out = output(ctx, { space: 0.06 });
+  click(ctx, out, { freq: 950 - clampedTier * 45, q: 0.8, duration: 0.02, volume: 0.06 * strength });
+  strike(ctx, out, { freq, duration: 0.09 + clampedTier * 0.008, volume: 0.16 * strength, partials: WOOD });
+}
+
+// Tier-Suika: Blubb-Plopp plus aufsteigende Pentatonik je nach Tier (1..10), Kombo und Wal-Jubel.
+const MERGE_NOTES = [262, 294, 330, 392, 440, 523, 587, 659, 784, 880, 1047];
+
+export function playMerge(tier = 1, combo = 1, { doubleWhale = false } = {}) {
+  const ctx = audio();
+  if (!ctx) return;
+  const clampedTier = Math.max(0, Math.min(MERGE_NOTES.length - 1, Math.round(tier)));
+  const clampedCombo = Math.max(1, Math.min(6, Math.round(combo)));
+  const pitchBoost = 1 + (clampedCombo - 1) * 0.04;
+  const freq = MERGE_NOTES[clampedTier] * pitchBoost;
+  const volBoost = 1 + (clampedCombo - 1) * 0.05;
+  const out = output(ctx, { space: clampedTier >= 8 || doubleWhale ? 0.38 : 0.22 });
+
+  chirp(ctx, out, {
+    from: 190 + clampedTier * 20,
+    to: (480 + clampedTier * 42) * pitchBoost,
+    duration: 0.065,
+    volume: 0.19,
+  });
+  click(ctx, out, { freq: 1850, q: 0.9, duration: 0.02, volume: 0.07 });
+  strike(ctx, out, {
+    freq,
+    duration: clampedTier >= 8 ? 0.95 : 0.55,
+    volume: Math.min(0.45, 0.26 * volBoost),
+    partials: clampedTier >= 6 ? BELL : MARIMBA,
+  });
+
+  if (clampedCombo >= 2) {
+    strike(ctx, out, {
+      freq: freq * (clampedCombo >= 3 ? 1.5 : 1.25),
+      at: 0.055,
+      duration: 0.55,
+      volume: Math.min(0.24, 0.14 + (clampedCombo - 2) * 0.02),
+      partials: BELL,
+    });
+  }
+  if (clampedTier >= 6) {
+    strike(ctx, out, { freq: freq * 1.5, at: 0.04, duration: 0.55, volume: 0.13, partials: BELL });
+  }
+  if (doubleWhale) {
+    [523, 659, 784, 1047, 1319].forEach((note, i) => {
+      const fanfareOut = output(ctx, { pan: (i - 2) * 0.18, space: 0.4 });
+      strike(ctx, fanfareOut, { freq: note, at: 0.05 + i * 0.065, duration: 1.0, volume: 0.2, partials: BELL });
+    });
+    sparkle(ctx, { at: 0.14, count: 12, volume: 0.09 });
+  } else if (clampedTier >= 10) {
+    [784, 988, 1319].forEach((note, i) => {
+      const whaleOut = output(ctx, { pan: (i - 1) * 0.2, space: 0.38 });
+      strike(ctx, whaleOut, { freq: note, at: 0.05 + i * 0.07, duration: 0.95, volume: 0.18, partials: BELL });
+    });
+    sparkle(ctx, { at: 0.1, count: 9, volume: 0.08 });
+  } else if (clampedTier >= 8) {
+    sparkle(ctx, { at: 0.06, count: 4, volume: 0.05 });
+  }
+}
+
+// Tier-Suika: weiches Holz-Ticken an der Überlauf-Linie, etwas höher je dringender.
+export function playDangerTick(urgency = 0) {
+  const ctx = audio();
+  if (!ctx) return;
+  const u = Math.max(0, Math.min(1, Number(urgency) || 0));
+  const out = output(ctx, { space: 0.08 });
+  click(ctx, out, { freq: 1300 + u * 650, q: 2.4, duration: 0.025, volume: 0.12 + u * 0.06 });
+  strike(ctx, out, { freq: 280 + u * 160, duration: 0.11, volume: 0.16 + u * 0.06, partials: WOOD });
+}
+
+

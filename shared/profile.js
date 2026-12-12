@@ -16,12 +16,14 @@ import {
   reuseUnchangedCrossword,
 } from '../crossword/data.js';
 import { emptyNumbersData, normalizeNumbersData, mergeNumbersData, reuseUnchangedNumbers } from '../numbers/data.js';
+import { emptySuikaData, normalizeSuikaData, mergeSuikaData, reuseUnchangedSuika } from '../suika/data.js';
 import { mergeDayStreak, normalizeDayStreak, deriveDayStreak } from './streak.js';
 
 const SECTIONS = [
   { key: 'sudoku', empty: emptySudokuData, normalize: normalizeSudokuData, merge: mergeSudokuData, reuse: reuseUnchangedSudoku },
   { key: 'crossword', empty: emptyCrosswordData, normalize: normalizeCrosswordData, merge: mergeCrosswordData, reuse: reuseUnchangedCrossword },
   { key: 'numbers', empty: emptyNumbersData, normalize: normalizeNumbersData, merge: mergeNumbersData, reuse: reuseUnchangedNumbers },
+  { key: 'suika', empty: emptySuikaData, normalize: normalizeSuikaData, merge: mergeSuikaData, reuse: reuseUnchangedSuika },
 ];
 
 // Die Tages-Serie ist so lang wie die längste der Serien in den Spielen oder die gespeicherte, falls die länger ist.

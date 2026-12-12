@@ -29,10 +29,15 @@ Spielstände und Statistiken liegen im Profil und sind auf allen Geräten gleich
   - Jede Aufgabe ist lösbar (der Browser prüft das beim Erzeugen), Zurück, Neustart, „Lösung zeigen“ am Ende.
   - Abzeichen für Treffer, knappe Rechenwege und Tempo; Rangliste nach Zeit.
 
+- **Tier-Suika** – Niedliche Tiere stapeln und paarweise bis zum großen Wal verschmelzen.
+  - 11 Stufen vom Marienkäfer bis zum Wal; zwei Wale verschwinden mit großem Konfetti (Doppel-Wal).
+  - **Tages-Runde** (alle Profile erhalten am selben Tag dieselbe Tier-Reihenfolge) und **Klassisch** (endlos auf Highscore).
+  - Wer Tier-Suika einmal auslässt, bricht keine Serie.
+
 **Tages-Serie:** Bei den Rätselspielen (Sudoku, Kreuzworträtsel, Zahlenjagd) hat jedes Spiel sein
 Tagesrätsel, aber es gibt nur **eine gemeinsame Serie**: Ein Tag zählt, sobald man irgendein Tagesrätsel (oder das
-Wordle-Tageswort) gelöst hat. Auf der Spieleseite steht die Serie oben, so muss man nicht in jedem Spiel jeden Tag
-spielen, um sie zu halten.
+Wordle-Tageswort bzw. die Suika-Tages-Runde) gelöst hat. Auf der Spieleseite steht die Serie oben, so muss man nicht
+in jedem Spiel jeden Tag spielen, um sie zu halten.
 
 Für alle Spiele gemeinsam: **Abzeichen** in Bronze, Silber und Gold (mit Fortschritt und Datum), **Ranglisten** im
 Vergleich aller Profile, Töne und Konfetti (im Browser erzeugt, ohne Audio- oder Bilddateien), helles und
@@ -61,6 +66,7 @@ wordle/                das Spiel Wordle (index.html, app.js, game.js, words.js)
 sudoku/                das Spiel Sudoku (index.html, app.js, logic.js, data.js, sudoku.css)
 crossword/             das Kreuzworträtsel (index.html, app.js, logic.js, data.js, words.js, crossword.css)
 numbers/               die Zahlenjagd (index.html, app.js, logic.js, data.js, numbers.css)
+suika/                 Tier-Suika (index.html, app.js, animals.js, physics.js, data.js, suika.css)
 supabase/schema.sql    Tabelle und Zugriffsregeln für Supabase
 tests/                 Tests der Spiellogik und des Speicherns (npm test)
 tools/serve.mjs        kleiner Webserver zum lokalen Testen
