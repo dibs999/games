@@ -68,16 +68,17 @@ for (const difficulty of DIFFICULTY_KEYS) {
       assert.ok(!task.numbers.includes(task.target), 'Ziel steht nicht schon da');
       const solution = solveTask(task.numbers, task.target);
       assert.ok(solution, `${difficulty} seed ${seed}: keine Lösung`);
-      assert.ok(solution.length >= 1);
+      assert.ok(solution.length >= 2 && solution.length <= spec.steps[1], `Schritte ${solution.length}`);
       // Die gefundene Lösung rechnet wirklich bis zur Zielzahl.
       assert.equal(solution[solution.length - 1].result, task.target);
     }
   });
 }
 
-test('Die Lösungssuche findet keine Lösung, wo es keine gibt', () => {
+test('Die Lösungssuche findet die kürzeste Lösung und null, wo es keine gibt', () => {
   assert.equal(solveTask([1, 1], 7), null);
   assert.deepEqual(solveTask([3, 4], 7).map(describeStep), ['3 + 4 = 7']);
+  assert.deepEqual(solveTask([75, 10, 9, 6], 84).map(describeStep), ['75 + 9 = 84']);
   assert.deepEqual(solveTask([5, 2], 5), [], 'die Zahl steht schon da');
 });
 
@@ -88,7 +89,7 @@ test('Gleiche Zufallsfolge ergibt dieselbe Aufgabe', () => {
 
 test('Tagesrätsel bleibt stabil (es muss für alle Geräte und alle Versionen gleich sein)', () => {
   const day = dailyTask('2026-11-14');
-  assert.deepEqual(day, { numbers: [100, 75, 9, 7, 3, 2], target: 700, difficulty: 'hard', day: '2026-11-14' });
+  assert.deepEqual(day, { numbers: [100, 10, 9, 7, 3, 2], target: 303, difficulty: 'hard', day: '2026-11-14' });
   assert.deepEqual(dailyTask('2026-11-14'), day);
 });
 

@@ -21,7 +21,7 @@ Spielstände und Statistiken liegen im Profil und sind auf allen Geräten gleich
     (Einzelkandidaten, Paare, Drillinge, X-Wing, Annahme-Probe). Jedes Rätsel hat genau eine Lösung.
 
 - **Kreuzworträtsel** – Leicht, Mittel und Schwer, dazu ein Tagesrätsel (Wochenplan wie beim Sudoku).
-  - Das Gitter wird im Browser aus einer Liste von rund 350 Wörtern mit Hinweisen gebaut (`crossword/words.js`). Je schwerer die Stufe, desto größer das Gitter und desto kniffliger die Wörter.
+  - Das Gitter wird im Browser aus einer Liste von über 1.100 Wörtern mit Hinweisen gebaut (`crossword/words.js`). Je schwerer die Stufe, desto größer das Gitter und desto kniffliger die Wörter.
   - Hinweisleiste mit den Pfeilen für den nächsten und vorherigen Hinweis, Liste aller Hinweise, eigene Buchstaben-Tastatur mit Ä, Ö, Ü (ß wird als SS geschrieben).
   - Uhr, Fehleranzeige, Speichern pro Profil (auch auf anderen Geräten fortsetzbar), Bestzeiten je Stufe.
 
@@ -179,8 +179,8 @@ npm test
 
 ## Kreuzworträtsel: Wörter und Hinweise
 
-`crossword/words.js` enthält je Wort die Lösung (Großbuchstaben, ß als SS), den Hinweis und eine Stufe (1 alltäglich,
-2 etwas Wissen nötig, 3 anspruchsvoll). Gespeicherte Rätsel merken sich ein Wort über seine Position in der Liste:
+`crossword/words.js` enthält je Wort die Lösung (Großbuchstaben, ß als SS), den Hinweis und eine Stufe (1 zugänglich,
+2 Allgemeinbildung, 3 anspruchsvoll). Gespeicherte Rätsel merken sich ein Wort über seine Position in der Liste:
 **Neue Wörter nur hinten anhängen und vorhandene nie umsortieren oder löschen.** Den Text eines Hinweises darf man
 jederzeit verbessern. Das Tagesrätsel hängt von der Liste ab; auch der Aufbau in `crossword/logic.js` darf sich nicht
 ändern (Test "Tagesrätsel bleibt stabil").

@@ -68,8 +68,8 @@ test('Wortliste: gültige Zeichen, keine Doppelten, Hinweise verraten das Wort n
     const stem = answer.slice(0, Math.max(4, answer.length - 2)).toLowerCase();
     assert.ok(!clue.toLowerCase().includes(stem), `Hinweis verrät ${answer}: ${clue}`);
   }
-  assert.ok(WORDS.length >= 300);
-  for (const tier of [1, 2, 3]) assert.ok(WORDS.filter((w) => w[2] === tier).length >= 80, `zu wenige Wörter in Stufe ${tier}`);
+  assert.ok(WORDS.length >= 1000);
+  for (const tier of [1, 2, 3]) assert.ok(WORDS.filter((w) => w[2] === tier).length >= 250, `zu wenige Wörter in Stufe ${tier}`);
 });
 
 test('Aufbau: Nummern, Wörter und Lösung eines kleinen Rätsels', () => {
@@ -117,7 +117,7 @@ for (const difficulty of DIFFICULTY_KEYS) {
   });
 }
 
-test('Leichte Rätsel nutzen nur leichte Wörter, schwere auch schwere', () => {
+test('Wortstufen passen zur Schwierigkeit (mittel und schwer ohne Stufe 1)', () => {
   const tiers = (difficulty) => {
     const found = new Set();
     for (let seed = 1; seed <= 8; seed++) {
@@ -126,7 +126,8 @@ test('Leichte Rätsel nutzen nur leichte Wörter, schwere auch schwere', () => {
     return [...found].sort();
   };
   assert.deepEqual(tiers('easy'), [1]);
-  assert.ok(tiers('hard').includes(3));
+  assert.ok(!tiers('medium').includes(1));
+  assert.ok(tiers('hard').includes(3) && !tiers('hard').includes(1));
 });
 
 test('Gleiche Zufallsfolge ergibt dasselbe Rätsel', () => {
@@ -137,9 +138,9 @@ test('Gleiche Zufallsfolge ergibt dasselbe Rätsel', () => {
 test('Tagesrätsel bleibt stabil (es muss für alle Geräte und alle Versionen gleich sein)', () => {
   const day = dailyPuzzle('2026-11-14');
   assert.equal(day.difficulty, 'hard');
-  assert.equal(day.w, 11);
-  assert.equal(day.h, 13);
-  assert.deepEqual(day.words, [[173, 0, 1, 0], [85, 0, 5, 1], [115, 2, 2, 0], [233, 2, 2, 1], [164, 4, 1, 0], [7, 4, 1, 1], [76, 4, 6, 0], [186, 4, 8, 1], [184, 5, 5, 1], [241, 5, 10, 1], [198, 6, 1, 0], [35, 6, 3, 1], [210, 8, 2, 0], [222, 8, 2, 1], [44, 9, 8, 0], [38, 10, 0, 0], [13, 10, 6, 0], [275, 12, 1, 0]]);
+  assert.equal(day.w, 14);
+  assert.equal(day.h, 14);
+  assert.deepEqual(day.words, [[732, 0, 2, 0], [814, 0, 4, 1], [1082, 0, 10, 1], [832, 2, 6, 0], [652, 2, 8, 1], [651, 3, 1, 1], [716, 3, 10, 0], [992, 4, 1, 0], [991, 4, 3, 1], [672, 4, 6, 1], [792, 5, 5, 0], [977, 5, 9, 1], [894, 7, 2, 0], [665, 7, 4, 1], [227, 7, 7, 1], [684, 8, 0, 1], [1049, 8, 13, 1], [878, 9, 10, 1], [883, 10, 2, 0], [656, 10, 3, 1], [320, 10, 9, 0], [771, 12, 0, 0], [819, 12, 5, 0]]);
   assert.deepEqual(dailyPuzzle('2026-11-14'), day);
 });
 

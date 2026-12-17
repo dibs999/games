@@ -20,12 +20,39 @@ const DIVIDE = 3;
 const SMALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const BIG = [25, 50, 75, 100];
 
-// count: Zahl der Zahlen; big: so viele große (25, 50, 75, 100); range: Bereich der Zielzahl;
-// steps: so viele Rechenschritte braucht die Aufgabe mindestens (von, bis).
+// count: Zahl der Zahlen; big: so viele große Zahlen (aus bigPool); range: Bereich der Zielzahl;
+// steps: Rechenschritte beim Erzeugen (von, bis); maxValue: Obergrenze für Zwischenergebnisse; ops: genutzte Rechenarten.
 export const DIFFICULTIES = {
-  easy: { label: 'Leicht', count: 4, big: [0, 1], range: [20, 120], steps: [2, 3] },
-  medium: { label: 'Mittel', count: 5, big: [1, 2], range: [100, 500], steps: [3, 4] },
-  hard: { label: 'Schwer', count: 6, big: [2, 3], range: [200, 999], steps: [4, 5] },
+  easy: {
+    label: 'Leicht',
+    count: 4,
+    big: [0, 1],
+    bigPool: [25, 50],
+    range: [12, 65],
+    steps: [2, 2],
+    maxValue: 80,
+    ops: [PLUS, PLUS, MINUS, MINUS, TIMES],
+  },
+  medium: {
+    label: 'Mittel',
+    count: 5,
+    big: [1, 1],
+    bigPool: BIG,
+    range: [45, 200],
+    steps: [2, 3],
+    maxValue: 240,
+    ops: [PLUS, PLUS, MINUS, MINUS, TIMES, TIMES],
+  },
+  hard: {
+    label: 'Schwer',
+    count: 6,
+    big: [1, 2],
+    bigPool: BIG,
+    range: [120, 450],
+    steps: [3, 3],
+    maxValue: 500,
+    ops: [PLUS, PLUS, MINUS, MINUS, TIMES, TIMES, DIVIDE],
+  },
 };
 export const DIFFICULTY_KEYS = Object.keys(DIFFICULTIES);
 
@@ -42,36 +69,70 @@ export function applyOp(a, b, op) {
 
 function pickNumbers(spec, random) {
   const bigCount = spec.big[0] + Math.floor(random() * (spec.big[1] - spec.big[0] + 1));
-  const bigs = shuffle(BIG, random).slice(0, bigCount);
+  const bigs = shuffle(spec.bigPool, random).slice(0, bigCount);
   const smalls = [];
   const pool = shuffle([...SMALL, ...SMALL], random);
   while (bigs.length + smalls.length < spec.count) smalls.push(pool.pop());
   return [...bigs, ...smalls].sort((a, b) => b - a);
 }
 
-// Baut eine lösbare Aufgabe rückwärts: Zufällige Rechenschritte mit den Zahlen ergeben die Zielzahl.
+// Prüft, ob die Zielzahl schon mit einer einzigen Rechnung erreichbar wäre (zu trivial).
+function reachableInOneStep(numbers, target) {
+  for (let i = 0; i < numbers.length; i++) {
+    for (let j = i + 1; j < numbers.length; j++) {
+      const a = numbers[i];
+      const b = numbers[j];
+      const hi = Math.max(a, b);
+      const lo = Math.min(a, b);
+      if (a + b === target || a * b === target || hi - lo === target || (lo > 0 && hi % lo === 0 && hi / lo === target)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// Baut eine lösbare Aufgabe rückwärts: Gut kopfrechenbare Schritte mit den Zahlen ergeben die Zielzahl.
 function buildTarget(numbers, spec, random) {
   for (let attempt = 0; attempt < 400; attempt++) {
     const steps = spec.steps[0] + Math.floor(random() * (spec.steps[1] - spec.steps[0] + 1));
     const items = [...numbers];
     let value = null;
+    let ok = true;
     for (let s = 0; s < steps && items.length > 1; s++) {
       let done = false;
       for (let tries = 0; tries < 30 && !done; tries++) {
         const i = Math.floor(random() * items.length);
         let j = Math.floor(random() * (items.length - 1));
         if (j >= i) j += 1;
-        const op = Math.floor(random() * 4);
-        const result = applyOp(items[i], items[j], op);
-        if (result == null || result < 1 || result > 100000) continue;
+        const a = items[i];
+        const b = items[j];
+        const op = spec.ops[Math.floor(random() * spec.ops.length)];
+        // Keine wirkungslosen Schritte (× 1, ÷ 1), keine zwei großen Faktoren und nur einfache Divisionen beim Erzeugen.
+        if (op === TIMES && (a === 1 || b === 1 || (a >= 25 && b >= 25))) continue;
+        if (op === DIVIDE && (b <= 1 || b > 5)) continue;
+        const result = applyOp(a, b, op);
+        if (result == null || result < 1 || result > spec.maxValue) continue;
         for (const k of [i, j].sort((x, y) => y - x)) items.splice(k, 1);
         items.push(result);
         value = result;
         done = true;
       }
-      if (!done) break;
+      if (!done) {
+        ok = false;
+        break;
+      }
     }
-    if (value != null && value >= spec.range[0] && value <= spec.range[1] && !numbers.includes(value)) return value;
+    if (
+      ok &&
+      value != null &&
+      value >= spec.range[0] &&
+      value <= spec.range[1] &&
+      !numbers.includes(value) &&
+      !reachableInOneStep(numbers, value)
+    ) {
+      return value;
+    }
   }
   return null;
 }
@@ -88,41 +149,50 @@ export function generateTask(difficulty, random = Math.random) {
 
 // ---------- Lösen ----------
 
-// Sucht eine Lösung. Ergebnis: Liste von Schritten { a, op, b, result } oder null.
-// Probiert zuerst große Rechnungen, merkt sich schon gesehene Zahlenmengen und gibt nach vielen Versuchen auf.
+// Sucht eine möglichst kurze Lösung (Breitensuche). Ergebnis: Liste von Schritten { a, op, b, result } oder null.
+// Bevorzugt einfache Rechenarten (+, −, × vor ÷) und gibt nach vielen Zuständen auf.
 export function solveTask(numbers, target, limit = 400_000) {
-  const seen = new Set();
+  if (numbers.includes(target)) return [];
+  const seen = new Set([[...numbers].sort((x, y) => x - y).join(',')]);
   let nodes = 0;
+  let frontier = [{ items: [...numbers], steps: [] }];
 
-  function search(items, steps) {
-    if (items.includes(target)) return steps;
-    if (items.length < 2 || nodes++ > limit) return null;
-    const key = [...items].sort((x, y) => x - y).join(',');
-    if (seen.has(key)) return null;
-    seen.add(key);
-    for (let i = 0; i < items.length; i++) {
-      for (let j = i + 1; j < items.length; j++) {
-        const a = items[i];
-        const b = items[j];
-        const rest = items.filter((_, k) => k !== i && k !== j);
-        const options = [
-          [a, PLUS, b],
-          [a, TIMES, b],
-          [Math.max(a, b), MINUS, Math.min(a, b)],
-          [Math.max(a, b), DIVIDE, Math.min(a, b)],
-        ];
-        for (const [x, op, y] of options) {
-          const result = applyOp(x, y, op);
-          if (result == null) continue;
-          const found = search([...rest, result], [...steps, { a: x, op, b: y, result }]);
-          if (found) return found;
+  while (frontier.length > 0) {
+    const next = [];
+    for (const { items, steps } of frontier) {
+      if (items.length < 2) continue;
+      for (let i = 0; i < items.length; i++) {
+        for (let j = i + 1; j < items.length; j++) {
+          const a = items[i];
+          const b = items[j];
+          const rest = items.filter((_, k) => k !== i && k !== j);
+          const hi = Math.max(a, b);
+          const lo = Math.min(a, b);
+          const options = [
+            [a, PLUS, b],
+            [hi, MINUS, lo],
+            [a, TIMES, b],
+            [hi, DIVIDE, lo],
+          ];
+          for (const [x, op, y] of options) {
+            const result = applyOp(x, y, op);
+            if (result == null) continue;
+            const nextSteps = [...steps, { a: x, op, b: y, result }];
+            if (result === target) return nextSteps;
+            if (++nodes > limit) return null;
+            if (rest.length === 0) continue;
+            const nextItems = [...rest, result];
+            const key = [...nextItems].sort((u, v) => u - v).join(',');
+            if (seen.has(key)) continue;
+            seen.add(key);
+            next.push({ items: nextItems, steps: nextSteps });
+          }
         }
       }
     }
-    return null;
+    frontier = next;
   }
-
-  return search([...numbers], []);
+  return null;
 }
 
 // Eine Lösung als Zeilen, z. B. "6 × 7 = 42".
