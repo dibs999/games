@@ -16,16 +16,17 @@ export { makeRandom, hashString };
 // size: Kantenlänge des Spielfelds, in dem gebaut wird (am Ende wird auf den belegten Bereich beschnitten).
 // words: so viele Wörter soll das Rätsel haben (von, bis). weights: Gewicht der Wortstufen bei der Auswahl.
 export const DIFFICULTIES = {
-  easy: { label: 'Leicht', size: 9, words: [8, 10], weights: { 1: 1 } },
-  medium: { label: 'Mittel', size: 11, words: [12, 15], weights: { 1: 1, 2: 1.6 } },
-  hard: { label: 'Schwer', size: 13, words: [16, 20], weights: { 1: 0.5, 2: 1, 3: 2.2 } },
+  easy: { label: 'Leicht', size: 10, words: [10, 12], weights: { 1: 1 } },
+  medium: { label: 'Mittel', size: 12, words: [15, 18], weights: { 2: 2.2, 3: 0.8 } },
+  hard: { label: 'Schwer', size: 14, words: [20, 24], weights: { 2: 0.35, 3: 3.0 } },
 };
 export const DIFFICULTY_KEYS = Object.keys(DIFFICULTIES);
 
 const ACROSS = 0;
 const DOWN = 1;
-const ATTEMPTS = 6;
-const POOL_SIZE = 140; // so viele Wörter werden pro Rätsel in Betracht gezogen
+const ATTEMPTS = 8;
+const MAX_ATTEMPTS = 24;
+const POOL_SIZE = 160; // so viele Wörter werden pro Rätsel in Betracht gezogen
 
 export const answerOf = (index) => WORDS[index][0];
 export const clueOf = (index) => WORDS[index][1];
@@ -161,8 +162,9 @@ function buildAttempt(spec, random) {
             const r1 = dir === DOWN ? r0 + word.length - 1 : r0;
             const c1 = dir === ACROSS ? c0 + word.length - 1 : c0;
             const area = (Math.max(box.maxR, r1) - Math.min(box.minR, r0) + 1) * (Math.max(box.maxC, c1) - Math.min(box.minC, c0) + 1);
-            // Viele Kreuzungen und ein kompaktes Feld sind gut, ein bisschen Zufall sorgt für Abwechslung.
-            const score = crossings * 100 - area + random() * 0.5;
+            // Viele Kreuzungen und ein kompaktes Feld sind gut; bei gleicher Kreuzungszahl bevorzugen wir passende Stufen.
+            const tierBonus = (spec.weights[WORDS[index][2]] ?? 0) * 6;
+            const score = crossings * 100 + tierBonus - area + random() * 0.5;
             if (!best || score > best.score) best = { score, index, r: r0, c: c0, dir, crossings };
           }
         }
@@ -188,7 +190,8 @@ function trim(grid) {
 export function generatePuzzle(difficulty, random = Math.random) {
   const spec = DIFFICULTIES[difficulty];
   let best = null;
-  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    if (attempt >= ATTEMPTS && best.grid.placed.length >= spec.words[0]) break;
     const grid = buildAttempt(spec, random);
     const box = boundingBox(grid);
     const area = (box.maxR - box.minR + 1) * (box.maxC - box.minC + 1);
