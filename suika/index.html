@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" data-game="suika">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Tier-Suika: Niedliche Tiere stapeln und verschmelzen bis zum großen Wal. Tages-Runde und Klassik-Modus.">
-  <meta name="theme-color" content="#221921" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#fff8f0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#092d27" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#4fd6b8" media="(prefers-color-scheme: light)">
   <title>Tier-Suika</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='6' y='10' width='88' height='84' rx='22' fill='%231a5a8f'/%3E%3Crect x='6' y='4' width='88' height='84' rx='22' fill='%232678bb'/%3E%3Ccircle cx='50' cy='50' r='28' fill='%232c8ed4' stroke='%23144c7c' stroke-width='4'/%3E%3Cpath d='M24 55q13-8 26 0t26 0a27 27 0 0 1-52 0z' fill='%23b4ebfc'/%3E%3Ccircle cx='38' cy='46' r='3.5' fill='white'/%3E%3Ccircle cx='62' cy='46' r='3.5' fill='white'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%234fd6b8'/%3E%3Ccircle cx='50' cy='54' r='32' fill='%23ffd13b' stroke='%2317161f' stroke-width='5'/%3E%3Ccircle cx='38' cy='50' r='5' fill='%2317161f'/%3E%3Ccircle cx='62' cy='50' r='5' fill='%2317161f'/%3E%3Cpath d='M42 60h16l-8 11z' fill='%23ff7d26'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@600;700;800;900&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400..900&display=swap">
   <link rel="stylesheet" href="../shared/style.css">
   <link rel="stylesheet" href="../shared/puzzle.css">
   <link rel="stylesheet" href="suika.css">
@@ -25,16 +25,17 @@
   </main>
 
   <!-- Spiel -->
-  <div id="game-screen" class="screen suika-shell" hidden>
+  <div id="game-screen" class="screen split suika-shell" hidden>
     <header class="game-header">
-      <button id="switch-profile" class="profile-chip" type="button" aria-label="Profil wechseln">
-        <span class="avatar avatar-small" aria-hidden="true"></span>
-        <span class="profile-chip-name"></span>
-        <svg class="ico chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9.5l5-5 5 5M7 14.5l5 5 5-5"/></svg>
-      </button>
-      <a class="logo-mini" href="../" aria-label="Tier-Suika – zur Spielauswahl">
-        <span class="lt s-present" style="--r:-6deg" aria-hidden="true">T</span><span class="logo-mini-rest" aria-hidden="true">ier-Suika</span>
-      </a>
+      <a class="back-button" href="../" aria-label="Zur Spielauswahl"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+      <div class="game-title">
+        <h1>Tier-Suika</h1>
+        <button id="switch-profile" class="profile-chip" type="button" aria-label="Profil wechseln">
+          <span class="avatar avatar-small" aria-hidden="true"></span>
+          <span class="profile-chip-name"></span>
+          <svg class="ico chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9.5l5-5 5 5M7 14.5l5 5 5-5"/></svg>
+        </button>
+      </div>
       <div class="header-actions">
         <button class="icon-button" type="button" data-open="help-dialog" aria-label="Spielregeln">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.3"/><path d="M9.4 9.4a2.7 2.7 0 0 1 5.3.8c0 1.9-2.7 2.2-2.7 4"/><circle cx="12" cy="17.4" r=".7" fill="currentColor"/></svg>
@@ -53,21 +54,14 @@
       <button class="mode-tab" type="button" data-mode="classic" aria-pressed="false">Klassisch</button>
     </nav>
 
-    <div class="suika-hud" aria-live="off">
-      <div class="hud-card">
-        <span class="hud-label">Punkte</span>
+    <div class="puzzle-info suika-hud" aria-live="off">
+      <div class="hud-score">
         <strong id="suika-score">0</strong>
+        <span><span id="best-label">Rekord</span> <b id="suika-best">0</b></span>
       </div>
-      <div class="hud-card">
-        <span id="best-label" class="hud-label">Rekord</span>
-        <strong id="suika-best">0</strong>
-      </div>
-      <div class="hud-card hud-next" aria-label="Nächstes Tier">
-        <span class="hud-label">Nächstes</span>
-        <div class="hud-next-row">
-          <canvas id="next-canvas" width="38" height="38" aria-hidden="true"></canvas>
-          <span id="next-name" class="hud-next-name">Maus</span>
-        </div>
+      <div class="hud-next">
+        <span>Danach<b id="next-name" class="hud-next-name">Maus</b></span>
+        <canvas id="next-canvas" width="40" height="40" aria-hidden="true"></canvas>
       </div>
       <button id="restart-button" class="hud-restart" type="button" aria-label="Neue Runde starten" hidden>
         <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.7"/><path d="M4 4v4.7h4.7"/></svg>
@@ -75,7 +69,7 @@
       </button>
     </div>
 
-    <main id="suika-main" class="suika-main">
+    <main id="suika-main" class="play-area suika-main">
       <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
       <div id="sr-status" class="sr-only" aria-live="polite" aria-atomic="true"></div>
       <div class="suika-stage">
@@ -93,6 +87,12 @@
         </div>
       </div>
     </main>
+
+    <!-- Alle Tiere von klein nach groß; erreichte leuchten -->
+    <div class="controls suika-chain-box">
+      <h2 class="suika-chain-title">Vom Käfer bis zum Wal</h2>
+      <ol id="suika-chain" class="suika-chain" aria-label="Reihenfolge der Tiere"></ol>
+    </div>
   </div>
 
   <!-- Spielregeln -->

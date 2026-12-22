@@ -6,6 +6,7 @@ import {
   WORLD_HEIGHT,
   DANGER_Y,
   DROP_Y,
+  DROP_COOLDOWN,
   OVERFLOW_GRACE,
   clampAimX,
   createWorld,
@@ -47,8 +48,9 @@ import {
 } from '../shared/store.js';
 import { playDrop, playBump, playMerge, playDangerTick, playWin, playLose } from '../shared/sound.js';
 import { burstConfetti } from '../shared/fx.js';
-import { $, el, wait, fillAvatar, openDialog, createToaster, clearToasts, bindDialogs, shareResult } from '../shared/ui.js';
+import { $, el, wait, fillAvatar, openDialog, createToaster, clearToasts, bindDialogs, releaseFocusAfterTap, shareResult } from '../shared/ui.js';
 import { initSettings } from '../shared/settings.js';
+import { loadDuel, showDuelBar, showDuelResult, addChallengeButton } from '../shared/duel-ui.js';
 import { loadProfile, lastProfileId } from '../shared/session.js';
 import { renderBadgePanel, showStatsTab, renderRankingRows, statBox } from '../shared/puzzle-ui.js';
 import {
@@ -63,6 +65,7 @@ const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').mat
 const FIXED_DT = 1 / 60;
 const PERSIST_DELAY = 1500;
 const KEY_AIM_SPEED = 240;
+const CHAIN_ICON = 40;
 
 const els = {
   loadScreen: $('load-screen'),
@@ -87,6 +90,7 @@ const els = {
   overlayText: $('overlay-text'),
   overlayStats: $('overlay-stats'),
   overlayNext: $('overlay-next'),
+  chain: $('suika-chain'),
   helpAnimals: $('help-animals'),
   collectionGrid: $('collection-grid'),
   statsDialog: $('stats-dialog'),
@@ -99,11 +103,13 @@ const state = {
   profile: null,
   profiles: [],
   today: berlinDayKey(),
-  mode: 'daily', // 'daily' | 'classic'
+  mode: 'daily', // 'daily' | 'classic' | 'duel'
+  duel: null, // laufendes Duell (siehe duel-ui.js)
   world: null,
   aimX: WORLD_WIDTH / 2,
   dragging: false,
   dragPointerId: null,
+  dropQueued: false, // während der kurzen Pause getippt: wird danach nachgeholt
   keys: new Set(),
   particles: [],
   rings: [],
@@ -125,19 +131,24 @@ const state = {
 
 const toast = createToaster(() => els.toasts);
 const sectionData = () => state.profile.data.suika;
-const currentGame = () => (state.mode === 'daily' ? sectionData().daily : sectionData().classic);
+const currentGame = () => {
+  if (state.mode === 'duel') return state.duel.play;
+  return state.mode === 'daily' ? sectionData().daily : sectionData().classic;
+};
+// Die feste Tier-Reihenfolge der Tages-Runde (aus dem Tag) oder eines Duells (aus seiner Kennung).
+const tierAt = (game, index) => dailyTierAt(state.mode === 'duel' ? game.id : game.day, index);
 const isHighContrast = () => document.documentElement.dataset.contrast === 'high';
 
 function currentTier() {
   const game = currentGame();
   if (!game) return 0;
-  return state.mode === 'daily' ? dailyTierAt(game.day, game.drops) : game.currentTier;
+  return state.mode === 'classic' ? game.currentTier : tierAt(game, game.drops);
 }
 
 function nextTier() {
   const game = currentGame();
   if (!game) return 0;
-  return state.mode === 'daily' ? dailyTierAt(game.day, game.drops + 1) : game.nextTier;
+  return state.mode === 'classic' ? game.nextTier : tierAt(game, game.drops + 1);
 }
 
 function canPlay() {
@@ -182,12 +193,33 @@ function buildStaticIcons() {
       return li;
     }),
   );
+  // Reihenfolge der Tiere unter dem Spielfeld
+  els.chain.replaceChildren(
+    ...ANIMALS.map((animal) => {
+      const li = el('li');
+      const c = document.createElement('canvas');
+      renderAnimalIcon(c, animal.tier, CHAIN_ICON);
+      li.append(c, el('span', '', animal.name));
+      return li;
+    }),
+  );
+}
+
+// Erreichte Tiere leuchten, das größte dieser Runde ist markiert.
+function renderChain() {
+  const best = Math.max(currentGame().bestTier, state.world?.bestTier ?? 0);
+  const seen = currentGame().drops > 0 ? best : -1;
+  [...els.chain.children].forEach((li, tier) => {
+    li.classList.toggle('is-seen', tier <= seen);
+    li.classList.toggle('is-best', tier === seen);
+  });
 }
 
 function refreshIconThemes() {
   const helpItems = els.helpAnimals.querySelectorAll('canvas');
   ANIMALS.forEach((animal, i) => {
     if (helpItems[i]) renderAnimalIcon(helpItems[i], animal.tier, 24);
+    renderAnimalIcon(els.chain.children[i].firstChild, animal.tier, CHAIN_ICON);
   });
   renderNextPreview();
 }
@@ -201,6 +233,7 @@ async function persist() {
   if (!profile) return;
   syncGameToState();
   state.revision += 1;
+  state.duel?.save();
   const result = await saveProfile(profile);
   if (result.status === 'offline') {
     toast('Offline – wird gespeichert, sobald du wieder online bist', 2500);
@@ -261,6 +294,7 @@ function loadWorldFromCurrentGame() {
   state.popups = [];
   state.accumulator = 0;
   state.dangerSoundAt = 0;
+  state.dropQueued = false;
   cancelRestartConfirm();
 }
 
@@ -270,9 +304,9 @@ function setMode(mode) {
     if (currentGame().drops > 0) schedulePersist();
   }
   clearToasts();
-  state.mode = mode === 'classic' ? 'classic' : 'daily';
-  if (state.mode === 'daily') ensureDaily();
-  else ensureClassic();
+  state.mode = mode;
+  if (mode === 'daily') ensureDaily();
+  else if (mode === 'classic') ensureClassic();
   loadWorldFromCurrentGame();
   renderAll();
 }
@@ -334,7 +368,7 @@ function renderNextPreview() {
   const tier = nextTier();
   const animal = ANIMALS[tier] || ANIMALS[0];
   els.nextName.textContent = animal.name;
-  renderAnimalIcon(els.nextCanvas, tier, 28);
+  renderAnimalIcon(els.nextCanvas, tier, 40);
 }
 
 function renderHud() {
@@ -352,6 +386,7 @@ function renderHud() {
   }
   els.restartButton.hidden = state.mode !== 'classic';
   renderNextPreview();
+  renderChain();
 }
 
 function renderOverlay() {
@@ -364,7 +399,7 @@ function renderOverlay() {
   els.overlayEmoji.textContent = animal.emoji;
   els.overlayTitle.textContent = state.mode === 'daily' ? 'Tages-Runde geschafft!' : 'Runde beendet';
   els.overlayText.textContent = `${formatScore(game.score)} Punkte · bis ${animal.name}`;
-  els.overlayNext.textContent = state.mode === 'daily' ? 'Klassisch spielen' : 'Neue Runde';
+  els.overlayNext.textContent = state.duel ? 'Zur Startseite' : state.mode === 'daily' ? 'Klassisch spielen' : 'Neue Runde';
   els.overlay.hidden = false;
 }
 
@@ -458,11 +493,11 @@ function drawWorld(nowSec) {
   const scaleY = h / WORLD_HEIGHT;
   ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
 
-  const surface = themeColor('--surface', '#ffffff');
-  const soft = themeColor('--surface-soft', '#fff0e2');
-  const line = themeColor('--line', '#f0dccb');
-  const muted = themeColor('--muted', '#6b4f3c');
-  const dangerColor = themeColor('--danger', '#b3261e');
+  const surface = themeColor('--stage', '#ffffff');
+  const soft = themeColor('--stage-soft', '#dff6f0');
+  const line = themeColor('--stage-line', '#7ccfbd');
+  const muted = themeColor('--stage-text', '#17161f');
+  const dangerColor = themeColor('--stage-danger', '#d42a1e');
   const highContrast = isHighContrast();
 
   // Hintergrund der Box mit feinem oberen Drop-Bereich
@@ -470,8 +505,14 @@ function drawWorld(nowSec) {
   ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
 
   ctx.fillStyle = soft;
-  ctx.globalAlpha = 0.55;
   ctx.fillRect(0, 0, WORLD_WIDTH, DANGER_Y);
+  // Zwei flache Hügel im Hintergrund
+  ctx.globalAlpha = 0.5;
+  for (const [x, y, rx, ry] of [[70, 590, 230, 130], [310, 600, 210, 190]]) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.globalAlpha = 1;
 
   // Überlauf-Linie (rot pulsierend, wenn ein Tier darüber liegt)
@@ -499,7 +540,7 @@ function drawWorld(nowSec) {
     ctx.roundRect(WORLD_WIDTH - 64, DANGER_Y - 24, 54, 20, 10);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 12px Nunito, sans-serif';
+    ctx.font = '700 12px Rubik, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`${leftSec.toFixed(1)}s`, WORLD_WIDTH - 37, DANGER_Y - 13.5);
@@ -515,7 +556,9 @@ function drawWorld(nowSec) {
 
   // Ziellinie & nächstes wartendes Tier oben
   const game = currentGame();
-  if (game && game.status === 'playing' && world.status === 'playing' && world.cooldown <= 0) {
+  if (game && game.status === 'playing' && world.status === 'playing') {
+    // Nach einem Wurf wächst das nächste Tier von selbst wieder nach.
+    const grown = REDUCED_MOTION ? 1 : 1 - (world.cooldown / DROP_COOLDOWN) ** 2;
     const tier = currentTier();
     const animal = ANIMALS[tier] || ANIMALS[0];
     const ax = clampAimX(state.aimX, tier);
@@ -525,7 +568,7 @@ function drawWorld(nowSec) {
     ctx.setLineDash([4, 6]);
     ctx.lineWidth = 1.6;
     ctx.strokeStyle = muted;
-    ctx.globalAlpha = highContrast ? 0.55 : 0.35;
+    ctx.globalAlpha = (highContrast ? 0.6 : 0.3) * grown;
     ctx.beginPath();
     ctx.moveTo(ax, DROP_Y + animal.radius + 4);
     ctx.lineTo(ax, WORLD_HEIGHT - 8);
@@ -534,6 +577,7 @@ function drawWorld(nowSec) {
 
     ctx.save();
     ctx.translate(ax, DROP_Y + bob);
+    ctx.scale(Math.max(0.01, grown), Math.max(0.01, grown));
     drawAnimal(ctx, tier, animal.radius, { highContrast });
     ctx.restore();
   }
@@ -582,13 +626,13 @@ function drawWorld(nowSec) {
   for (const pop of state.popups) {
     ctx.save();
     ctx.globalAlpha = Math.max(0, pop.alpha);
-    ctx.font = pop.big ? '800 18px "Baloo 2", Nunito, sans-serif' : '800 15px "Baloo 2", Nunito, sans-serif';
+    ctx.font = pop.big ? '800 20px Rubik, sans-serif' : '700 16px Rubik, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 4;
     ctx.strokeStyle = surface;
     ctx.strokeText(pop.text, pop.x, pop.y);
-    ctx.fillStyle = themeColor('--accent', '#c9442a');
+    ctx.fillStyle = muted;
     ctx.fillText(pop.text, pop.x, pop.y);
     ctx.restore();
   }
@@ -598,10 +642,13 @@ function drawWorld(nowSec) {
 
 function tryDrop() {
   if (!canPlay()) return;
-  if (state.world.cooldown > 0) return;
+  // Zu früh getippt: nicht verschlucken, sondern gleich nach der Pause abwerfen.
+  state.dropQueued = state.world.cooldown > 0;
+  if (state.dropQueued) return;
   const game = currentGame();
   const tier = currentTier();
-  const body = dropAnimal(state.world, tier, state.aimX);
+  // Ein Hauch Streuung, sonst stapeln sich Tiere an derselben Stelle zu einem perfekten Turm, der nie kippt.
+  const body = dropAnimal(state.world, tier, state.aimX + (Math.random() - 0.5) * 2);
   if (!body) return;
 
   if (state.mode === 'classic') {
@@ -655,6 +702,7 @@ async function handleGameOver() {
   }
   const unlocked = unlockSuikaAchievements(state.profile.data);
   for (const badge of unlocked) state.unseenBadges.add(badge.id);
+  state.duel?.finish({ ok: true, s: game.score });
   persist();
   renderAll();
 
@@ -696,6 +744,8 @@ function tick(now) {
       state.aimX = clampAimX(state.aimX + dir * KEY_AIM_SPEED * dt, currentTier());
     }
   }
+
+  if (state.dropQueued && state.world.cooldown <= 0) tryDrop();
 
   // Physik nur laufen lassen, wenn sichtbar und kein Dialog offen
   if (
@@ -769,7 +819,7 @@ function showStats({ result = null, tab = 'stats' } = {}) {
   const finished = game.status === 'over';
   state.statsResult = finished ? result || { game, isBestScore: Boolean(game.beatBest) } : null;
 
-  $('stats-mode').textContent = state.mode === 'daily' ? `Tages-Runde #${puzzleNumber(state.today)}` : 'Klassisch';
+  $('stats-mode').textContent = state.duel ? `Duell gegen ${state.duel.opponent.name}` : state.mode === 'daily' ? `Tages-Runde #${puzzleNumber(state.today)}` : 'Klassisch';
   const numbers = $('stats-numbers');
   numbers.classList.remove('is-three');
   numbers.replaceChildren(
@@ -792,6 +842,7 @@ function showStats({ result = null, tab = 'stats' } = {}) {
   );
 
   $('result-section').hidden = !finished;
+  if (finished && state.duel) showDuelResult(state.duel);
   $('countdown').hidden = !(finished && state.mode === 'daily');
   stopCountdown();
   if (finished) {
@@ -801,7 +852,7 @@ function showStats({ result = null, tab = 'stats' } = {}) {
     $('result-title').textContent = state.mode === 'daily' ? 'Tages-Runde geschafft!' : 'Runde beendet';
     $('result-summary').textContent = `${formatScore(doneGame.score)} Punkte · bis ${animal.name}`;
     $('result-best').hidden = !isBestScore;
-    $('next-label').textContent = state.mode === 'daily' ? 'Klassisch spielen' : 'Neue Runde';
+    $('next-label').textContent = state.duel ? 'Zur Startseite' : state.mode === 'daily' ? 'Klassisch spielen' : 'Neue Runde';
     if (state.mode === 'daily') {
       updateCountdown();
       state.countdownTimer = setInterval(updateCountdown, 1000);
@@ -918,6 +969,7 @@ function checkNewDay() {
 function applyProfileUpdate() {
   ensureDaily();
   ensureClassic();
+  if (state.duel) return; // das Duell liegt nicht im Profil
   loadWorldFromCurrentGame();
   if (!state.busy) renderAll();
 }
@@ -951,7 +1003,7 @@ function goToHub({ switchProfile = false } = {}) {
   window.location.href = switchProfile ? '../?wechseln' : '../';
 }
 
-function startWithProfile(profile) {
+function startWithProfile(profile, duel = null) {
   state.profile = profile;
   state.today = berlinDayKey();
   state.unseenBadges.clear();
@@ -967,9 +1019,15 @@ function startWithProfile(profile) {
   document.title = `Tier-Suika – ${profile.name}`;
 
   const data = sectionData();
-  const startMode = data.daily.status === 'over' ? 'classic' : 'daily';
+  let startMode = data.daily.status === 'over' ? 'classic' : 'daily';
+  if (duel?.play) {
+    state.duel = duel;
+    startMode = 'duel';
+    showDuelBar(els.gameScreen, duel);
+  }
   setMode(startMode);
-  if (startMode === 'classic' && data.daily.status === 'over') {
+  if (duel?.error) toast(duel.error, 3500);
+  else if (startMode === 'classic') {
     toast('Tages-Runde heute schon gespielt ✓', 2200);
   }
   loadProfileList();
@@ -989,7 +1047,11 @@ async function loadAndStart() {
       goToHub({ switchProfile: true });
       return;
     }
-    startWithProfile(profile);
+    const newRun = () => {
+      const { day, ...game } = newDailyGame('');
+      return game;
+    };
+    startWithProfile(profile, await loadDuel(profile, 'suika', newRun));
   } catch (error) {
     els.loadStatus.textContent = error.message || 'Profil konnte nicht geladen werden.';
     const retry = el('button', 'button button-secondary', 'Erneut versuchen');
@@ -1021,6 +1083,8 @@ function bindEvents() {
 
   initBadgePopup();
   bindDialogs();
+  addChallengeButton('suika');
+  releaseFocusAfterTap(els.gameScreen);
 
   els.switchProfile.addEventListener('click', async () => {
     if (state.profile) await persist();
@@ -1042,7 +1106,8 @@ function bindEvents() {
 
   els.overlayStats.addEventListener('click', () => showStats());
   els.overlayNext.addEventListener('click', () => {
-    if (state.mode === 'daily') setMode('classic');
+    if (state.duel) goToHub();
+    else if (state.mode === 'daily') setMode('classic');
     else startNewClassic();
   });
 
@@ -1064,6 +1129,10 @@ function bindEvents() {
   });
   $('next-button').addEventListener('click', () => {
     if (state.busy) return;
+    if (state.duel) {
+      goToHub();
+      return;
+    }
     els.statsDialog.close();
     if (state.mode === 'daily') setMode('classic');
     else startNewClassic();

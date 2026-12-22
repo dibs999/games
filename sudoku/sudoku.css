@@ -1,30 +1,9 @@
-/* Sudoku: Spielfeld, Zahlentasten, Werkzeuge. Farben und Grundformen kommen aus ../shared/style.css. */
+/* Sudoku: Spielfeld, Werkzeuge, Zahlentasten. Farben und Grundformen kommen aus ../shared/style.css. */
 
-#game-screen {
-  --sd-line: var(--line);
-  --sd-strong: color-mix(in srgb, var(--text) 70%, var(--surface));
-  --sd-user: color-mix(in srgb, var(--sky) 80%, var(--text));
-  --sd-wrong: #e2483d;
-  --sd-selected: color-mix(in srgb, var(--accent) 30%, var(--surface));
-  --sd-same: color-mix(in srgb, var(--accent) 16%, var(--surface));
-  --sd-peer: color-mix(in srgb, var(--sky) 11%, var(--surface));
-  --sd-given: var(--surface-soft);
-}
-
-/* ---------- Spielfeld ---------- */
-
-.sudoku-main {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  place-items: center;
-  padding: 8px 12px;
-  container-type: size;
-}
-
+/* Das Feld ist eine schwarze Platte, die weißen Zellen lassen dünne und zwischen den Blöcken dicke Fugen frei. */
 .sudoku-board {
-  --size: min(100cqw, 100cqh);
+  --size: min(100cqw, 100cqh, 720px);
+  --grid: color-mix(in srgb, var(--ink) 34%, var(--surface));
   position: relative;
   display: grid;
   grid-template-columns: repeat(9, 1fr);
@@ -32,27 +11,29 @@
   gap: 1px;
   width: var(--size);
   height: var(--size);
+  padding: 3px;
   overflow: hidden;
-  border: 3px solid var(--sd-strong);
   border-radius: 14px;
-  background: var(--sd-line);
+  background: var(--grid);
   container-type: size;
   user-select: none;
   -webkit-user-select: none;
 }
 
-/* Dicke Linien zwischen den 3×3-Blöcken. */
 .sudoku-board::after {
+  --bar: var(--ink);
   content: '';
   position: absolute;
   inset: 0;
   z-index: 2;
+  border: 3px solid var(--bar);
+  border-radius: inherit;
   pointer-events: none;
   background:
-    linear-gradient(to right, transparent calc(33.333% - 1.5px), var(--sd-strong) calc(33.333% - 1.5px), var(--sd-strong) calc(33.333% + 1.5px), transparent calc(33.333% + 1.5px)),
-    linear-gradient(to right, transparent calc(66.666% - 1.5px), var(--sd-strong) calc(66.666% - 1.5px), var(--sd-strong) calc(66.666% + 1.5px), transparent calc(66.666% + 1.5px)),
-    linear-gradient(to bottom, transparent calc(33.333% - 1.5px), var(--sd-strong) calc(33.333% - 1.5px), var(--sd-strong) calc(33.333% + 1.5px), transparent calc(33.333% + 1.5px)),
-    linear-gradient(to bottom, transparent calc(66.666% - 1.5px), var(--sd-strong) calc(66.666% - 1.5px), var(--sd-strong) calc(66.666% + 1.5px), transparent calc(66.666% + 1.5px));
+    linear-gradient(to right, transparent calc(33.333% - 1.5px), var(--bar) calc(33.333% - 1.5px), var(--bar) calc(33.333% + 1.5px), transparent calc(33.333% + 1.5px)),
+    linear-gradient(to right, transparent calc(66.666% - 1.5px), var(--bar) calc(66.666% - 1.5px), var(--bar) calc(66.666% + 1.5px), transparent calc(66.666% + 1.5px)),
+    linear-gradient(to bottom, transparent calc(33.333% - 1.5px), var(--bar) calc(33.333% - 1.5px), var(--bar) calc(33.333% + 1.5px), transparent calc(33.333% + 1.5px)),
+    linear-gradient(to bottom, transparent calc(66.666% - 1.5px), var(--bar) calc(66.666% - 1.5px), var(--bar) calc(66.666% + 1.5px), transparent calc(66.666% + 1.5px));
 }
 
 .cell {
@@ -61,31 +42,34 @@
   place-items: center;
   min-width: 0;
   min-height: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
   background: var(--surface);
-  color: var(--sd-user);
-  font-family: var(--font);
-  font-weight: 800;
+  color: var(--user);
+  font-weight: 500;
   line-height: 1;
   touch-action: manipulation;
 }
 
 .cell.is-given {
-  background: var(--sd-given);
   color: var(--text);
-  font-weight: 900;
+  font-weight: 700;
 }
 
-.cell.is-peer { background: var(--sd-peer); }
-.cell.is-given.is-peer { background: color-mix(in srgb, var(--sd-peer) 70%, var(--sd-given)); }
-.cell.is-same { background: var(--sd-same); }
-.cell.is-selected { background: var(--sd-selected); }
+.cell.is-peer { background: color-mix(in srgb, var(--game) 20%, var(--surface)); }
+.cell.is-same { background: color-mix(in srgb, var(--yellow) 70%, var(--surface)); color: var(--same-text, var(--ink)); }
 
 .cell.is-wrong {
-  background: color-mix(in srgb, var(--sd-wrong) 18%, var(--surface));
-  color: var(--sd-wrong);
+  background: var(--wrong-soft);
+  color: var(--wrong);
+}
+
+.cell.is-selected {
+  background: var(--pick);
+  color: var(--on-pick);
+}
+
+.cell.is-selected.is-wrong {
+  background: var(--wrong);
+  color: var(--surface);
 }
 
 .cell:focus-visible {
@@ -94,7 +78,7 @@
 }
 
 .cell-digit {
-  font-size: 6.4cqw;
+  font-size: 7cqw;
 }
 
 .cell-notes {
@@ -103,9 +87,9 @@
   grid-template-rows: repeat(3, 1fr);
   width: 100%;
   height: 100%;
-  padding: 3%;
+  padding: 4%;
   color: var(--muted);
-  font-weight: 800;
+  font-weight: 500;
   font-size: 2.9cqw;
 }
 
@@ -115,44 +99,22 @@
 }
 
 .cell-notes .is-hit {
-  color: var(--accent);
+  border-radius: 25%;
+  background: var(--yellow);
+  color: var(--ink);
 }
 
-/* Gelöst: eine Welle läuft diagonal übers Feld. */
-.sudoku-board.is-won .cell {
-  animation: cell-wave 0.6s ease both;
-  animation-delay: calc(var(--d) * 30ms);
+.cell.is-selected .cell-notes {
+  color: inherit;
 }
 
-@keyframes cell-wave {
-  0% { transform: scale(1); }
-  40% { transform: scale(1.22); z-index: 3; }
-  100% { transform: scale(1); }
-}
-
-.sudoku-creating {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  display: grid;
-  place-items: center;
-  background: color-mix(in srgb, var(--surface) 80%, transparent);
-  color: var(--text);
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 20px;
-}
-
-/* ---------- Werkzeuge und Zahlentasten ---------- */
+/* ---------- Werkzeuge ---------- */
 
 .sudoku-tools {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  width: 100%;
-  max-width: 440px;
-  margin: 0 auto;
-  padding: 4px 12px 0;
+  gap: 4px;
+  padding: 0 10px;
 }
 
 .tool {
@@ -161,179 +123,122 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
-  min-height: 52px;
-  padding: 4px 2px;
-  border-radius: 16px;
-  background: var(--surface);
-  border: 2px solid var(--line);
-  box-shadow: 0 3px 0 var(--surface-edge);
-  color: var(--text);
-  font-weight: 800;
-  font-size: 11.5px;
+  min-height: 54px;
+  border-radius: 13px;
+  font-weight: 500;
+  font-size: 13px;
   line-height: 1.1;
-  text-align: center;
 }
 
 .tool .ico {
-  width: 20px;
-  height: 20px;
+  width: 23px;
+  height: 23px;
+}
+
+.tool:active:not(:disabled) {
+  background: var(--track);
 }
 
 .tool:disabled {
-  opacity: 0.45;
-  box-shadow: none;
+  opacity: 0.38;
 }
 
 .tool[aria-pressed="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  box-shadow: 0 3px 0 var(--accent-edge);
-  color: var(--on-accent);
+  background: var(--strong);
+  color: var(--on-strong);
 }
 
 .tool-badge {
-  position: absolute;
-  top: -7px;
-  right: 4px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--surface-soft);
-  border: 2px solid var(--line);
-  color: var(--muted);
-  font-style: normal;
-  font-weight: 900;
-  font-size: 10px;
-  text-transform: uppercase;
+  display: none;
 }
 
-.tool[aria-pressed="true"] .tool-badge {
-  background: var(--surface);
-  border-color: var(--accent-edge);
-  color: var(--accent);
-}
+/* ---------- Zahlentasten ---------- */
 
 .numpad {
   display: grid;
   grid-template-columns: repeat(9, minmax(0, 1fr));
   gap: 5px;
-  width: 100%;
-  max-width: 440px;
-  margin: 0 auto;
-  padding: 10px 12px max(12px, env(safe-area-inset-bottom));
+  padding: 8px 12px max(14px, env(safe-area-inset-bottom));
 }
 
 .num-key {
-  position: relative;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   min-width: 0;
-  height: clamp(44px, 8dvh, 58px);
-  padding: 0;
-  border-radius: 14px;
+  height: clamp(52px, 8.4dvh, 68px);
+  border-radius: 11px;
   background: var(--surface);
-  border: 2px solid var(--line);
-  box-shadow: 0 3px 0 var(--surface-edge);
   color: var(--text);
-  font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: 700;
   font-size: 26px;
   line-height: 1;
+  touch-action: manipulation;
 }
 
-.num-key:active:not(:disabled) {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 var(--surface-edge);
+.num-key:active:not(:disabled),
+.num-key.is-down {
+  background: var(--strong);
+  color: var(--on-strong);
 }
 
+/* So oft fehlt die Ziffer noch. */
 .num-key small {
-  position: absolute;
-  right: 5px;
-  bottom: 3px;
-  color: var(--muted);
-  font-family: var(--font);
-  font-weight: 800;
-  font-size: 10px;
+  font-weight: 500;
+  font-size: 13px;
+  opacity: 0.65;
 }
 
 .num-key.is-done {
-  opacity: 0.35;
-  box-shadow: none;
+  background: var(--track);
+  color: var(--fg);
+  opacity: 0.45;
 }
 
 .num-key.is-focus {
-  background: var(--sd-selected);
-  border-color: var(--accent);
+  background: var(--yellow);
+  color: var(--ink);
 }
 
+/* Notizen-Modus: Die Tasten schreiben klein, also sehen sie auch so aus. */
 .notes-mode .num-key {
-  color: var(--accent);
-  font-size: 22px;
+  font-weight: 500;
+  font-size: 19px;
 }
 
 /* ---------- Kleine und flache Bildschirme ---------- */
 
 @media (max-height: 700px) {
-  .puzzle-info { margin-top: 4px; }
-  .sudoku-main { padding: 6px 12px; }
   .tool { min-height: 46px; }
-  .tool .ico { width: 18px; height: 18px; }
-  .tool span:not(.tool-badge) { font-size: 11px; }
-  .numpad { padding-top: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .tool .ico { width: 20px; height: 20px; }
+  .num-key { height: 48px; font-size: 23px; gap: 2px; }
+  .numpad { padding-top: 6px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
 }
 
 @media (orientation: portrait) and (max-height: 620px) {
-  .game-header { height: 48px; }
-  .mode-tabs { margin-top: 2px; padding: 3px; }
-  .mode-tab { min-height: 32px; font-size: 14.5px; }
-  .puzzle-info { margin-top: 2px; }
-  .puzzle-clock strong,
-  .puzzle-mistakes strong { font-size: 17px; }
-  .sudoku-main { padding: 4px 12px; }
-  .sudoku-tools { padding-top: 2px; gap: 6px; }
-  .tool { min-height: 40px; flex-direction: row; gap: 5px; font-size: 11px; }
-  .tool .ico { width: 16px; height: 16px; }
-  .tool-badge { display: none; }
-  .numpad { gap: 4px; padding: 6px 12px max(6px, env(safe-area-inset-bottom)); }
-  .num-key { height: 40px; font-size: 22px; }
-}
-
-/* Schmale Handys: die Restanzeige an den Zahlentasten würde die Ziffer überdecken. */
-@media (max-width: 360px) {
+  .tool { flex-direction: row; min-height: 38px; }
+  .tool .ico { width: 17px; height: 17px; }
+  .num-key { height: 42px; }
   .num-key small { display: none; }
 }
 
-.cell.is-selected.is-wrong {
-  background: color-mix(in srgb, var(--sd-wrong) 34%, var(--surface));
+@media (min-width: 900px) and (min-height: 521px) {
+  .sudoku-tools { margin-top: 26px; padding: 0; gap: 8px; }
+  .tool { min-height: 68px; font-size: 14px; background: var(--track); }
+  .numpad { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 8px 0 0; }
+  .num-key { height: clamp(64px, 12dvh, 100px); border-radius: 14px; font-size: 36px; }
+  .notes-mode .num-key { font-size: 24px; }
+  .num-key small { font-size: 14px; }
 }
 
-/* Handy quer: Feld links, Bedienung rechts. */
 @media (orientation: landscape) and (max-height: 520px) {
-  #game-screen {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto auto auto auto minmax(0, 1fr);
-    grid-template-areas:
-      "header header"
-      "main tabs"
-      "main info"
-      "main tools"
-      "main numpad";
-    align-content: start;
-    max-width: 960px;
-  }
-
-  .game-header { grid-area: header; height: 50px; }
-  .mode-tabs { grid-area: tabs; margin-top: 2px; }
-  .mode-tab { min-width: 0; min-height: 32px; padding-inline: 4px; overflow: hidden; font-size: 13px; text-overflow: ellipsis; }
-  .puzzle-info { grid-area: info; margin: 6px 0 0; padding: 0 12px; max-width: none; }
-  .sudoku-main { grid-area: main; padding: 4px 8px 8px 12px; }
-  .sudoku-tools { grid-area: tools; padding: 6px 12px 0; max-width: none; gap: 6px; }
-  .tool { min-height: 40px; flex-direction: row; gap: 4px; font-size: 11px; }
-  .tool .ico { width: 16px; height: 16px; }
-  .tool-badge { display: none; }
-  .numpad { grid-area: numpad; align-self: start; padding: 8px 12px 8px; max-width: none; gap: 4px; }
-  .num-key { height: 38px; font-size: 20px; }
-  .num-key small { display: none; }
+  .sudoku-tools { margin-top: 10px; padding: 0; }
+  .tool { flex-direction: row; min-height: 40px; font-size: 13px; }
+  .tool .ico { width: 17px; height: 17px; }
+  .numpad { grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 8px 0 0; }
+  .num-key { flex-direction: row; height: clamp(40px, 15dvh, 58px); }
 }

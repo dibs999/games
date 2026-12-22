@@ -27,7 +27,7 @@ export function syncThemeColor() {
   const theme = document.documentElement.dataset.theme;
   for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
     const dark = theme === 'dark' || (!theme && meta.media.includes('dark'));
-    meta.content = dark ? '#221921' : '#fff8f0';
+    meta.content = window.pageColors[dark ? 1 : 0];
   }
 }
 

@@ -1,6 +1,7 @@
 // Profildaten über alle Spiele. Jedes Spiel besitzt einen eigenen Abschnitt (Wordle: die Felder auf oberster
 // Ebene wie bisher, alle anderen Spiele: ein Schlüssel wie "sudoku" oder "crossword"). Hier werden die Abschnitte
-// der Spiele zusammengesetzt. Dazu kommt die gemeinsame Tages-Serie unter "dayStreak" (siehe streak.js).
+// der Spiele zusammengesetzt. Dazu kommen die gemeinsame Tages-Serie unter "dayStreak" (siehe streak.js)
+// und die Duelle gegen andere Profile unter "duels" (siehe duel.js).
 //
 // Unbekannte Schlüssel bleiben beim Normalisieren und Zusammenführen erhalten, ein neues Spiel kann also
 // ergänzt werden, ohne dass ältere App-Versionen dessen Daten löschen.
@@ -17,6 +18,7 @@ import {
 } from '../crossword/data.js';
 import { emptyNumbersData, normalizeNumbersData, mergeNumbersData, reuseUnchangedNumbers } from '../numbers/data.js';
 import { emptySuikaData, normalizeSuikaData, mergeSuikaData, reuseUnchangedSuika } from '../suika/data.js';
+import { normalizeDuels, mergeDuels } from './duel.js';
 import { mergeDayStreak, normalizeDayStreak, deriveDayStreak } from './streak.js';
 
 const SECTIONS = [
@@ -36,6 +38,7 @@ function withDayStreak(profile, stored) {
 export function emptyProfileData() {
   const data = wordle.emptyProfileData();
   for (const { key, empty } of SECTIONS) data[key] = empty();
+  data.duels = {};
   return withDayStreak(data, null);
 }
 
@@ -43,6 +46,7 @@ export function emptyProfileData() {
 export function normalizeProfileData(data) {
   const normalized = wordle.normalizeProfileData(data);
   for (const { key, normalize } of SECTIONS) normalized[key] = normalize(data?.[key]);
+  normalized.duels = normalizeDuels(data?.duels);
   return withDayStreak(normalized, data?.dayStreak);
 }
 
@@ -50,6 +54,7 @@ export function normalizeProfileData(data) {
 export function mergeProfileData(remoteData, localData) {
   const merged = wordle.mergeProfileData(remoteData, localData);
   for (const { key, merge } of SECTIONS) merged[key] = merge(remoteData?.[key], localData?.[key]);
+  merged.duels = mergeDuels(remoteData?.duels, localData?.duels);
   return withDayStreak(merged, mergeDayStreak(remoteData?.dayStreak, localData?.dayStreak));
 }
 

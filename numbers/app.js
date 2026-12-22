@@ -9,7 +9,7 @@ import {
   newGame,
   randomGameId,
   replay,
-  available,
+  slots,
   applyStep,
   undoStep,
   resetSteps,
@@ -26,7 +26,6 @@ const GIVE_UP_WINDOW = 3000;
 const shell = createPuzzleShell({
   section: 'numbers',
   name: 'Zahlenjagd',
-  logo: { tile: 's-accent', letter: 'Z', rest: 'ahlen' },
   helpHtml: `
       <p>Erreiche die <strong>Zielzahl</strong>, indem du die Zahlen miteinander verrechnest.</p>
       <ul class="help-list">
@@ -43,7 +42,7 @@ const shell = createPuzzleShell({
       </ul>
       <p>Für Erfolge gibt es Abzeichen in Bronze, Silber und Gold (unter „Statistik“ → „Abzeichen“). In der Rangliste vergleicht ihr euch.</p>`,
   makeDaily: (day) => ({ ...newGame(dailyTask(day), day), day }),
-  makeLevel: (level) => newGame(generateTask(level), randomGameId()),
+  makeLevel: (level, random, id = randomGameId()) => newGame(generateTask(level, random), id),
   progress: gameProgress,
   achievements: numbersAchievements,
   unlock: unlockNumbersAchievements,
@@ -74,6 +73,7 @@ shell.els.main.insertAdjacentHTML(
   'afterbegin',
   `<div class="nz-board">
       <div class="nz-target"><small>Zielzahl</small><strong id="nz-target">0</strong></div>
+      <div id="nz-sum" class="nz-sum" aria-hidden="true"></div>
       <div id="nz-tiles" class="nz-tiles" role="group" aria-label="Zahlen"></div>
       <ol id="nz-log" class="nz-log" aria-label="Rechenschritte"></ol>
     </div>`,
@@ -90,6 +90,7 @@ shell.els.below.innerHTML = `
 
 const ui = {
   target: $('nz-target'),
+  sum: $('nz-sum'),
   tiles: $('nz-tiles'),
   log: $('nz-log'),
   ops: $('nz-ops'),
@@ -100,6 +101,7 @@ const ui = {
 
 let selected = null; // Nummer der markierten Zahl
 let op = null; // gewählte Rechenart
+let fresh = null; // Nummer des eben entstandenen Ergebnisses (für die Bewegung)
 let armedAt = 0; // wann „Aufgeben“ zum ersten Mal angetippt wurde
 
 // ---------- Zeichnen ----------
@@ -109,20 +111,25 @@ function render() {
   const playing = game.status === 'playing';
   ui.target.textContent = game.target;
 
-  const items = available(game);
+  const items = slots(game);
+  renderSum(items, playing);
+  ui.tiles.style.setProperty('--cols', items.length > 4 ? 3 : 2);
   ui.tiles.replaceChildren(
     ...items.map((item) => {
+      if (!item) return el('span');
       const tile = el('button', 'nz-tile', String(item.v));
       tile.type = 'button';
       tile.dataset.index = item.index;
       tile.disabled = !playing && item.v !== game.target;
       tile.classList.toggle('is-selected', playing && item.index === selected);
       tile.classList.toggle('is-target', item.v === game.target);
-      tile.classList.toggle('is-result', item.index >= game.numbers.length);
+      tile.classList.toggle('is-new', item.index === fresh);
       tile.setAttribute('aria-label', `${item.v}${item.index === selected ? ', markiert' : ''}`);
       return tile;
     }),
   );
+
+  fresh = null;
 
   // Die Schritte; nach dem Aufgeben stattdessen eine Lösung.
   const lines = [];
@@ -139,6 +146,8 @@ function render() {
     }),
   );
 
+  ui.ops.classList.toggle('is-ready', playing && selected != null);
+  ui.ops.classList.toggle('has-op', op != null);
   for (const button of ui.ops.children) {
     button.disabled = !playing;
     button.setAttribute('aria-pressed', String(Number(button.dataset.op) === op));
@@ -146,8 +155,26 @@ function render() {
   ui.undo.disabled = !playing || game.steps.length === 0;
   ui.reset.disabled = !playing || game.steps.length === 0;
   // Nach dem Spiel führt der rechte Knopf weiter, davor gibt man damit auf.
-  ui.giveUp.textContent = playing ? (armedAt && Date.now() - armedAt < GIVE_UP_WINDOW ? 'Wirklich?' : 'Aufgeben') : game.status === 'won' && shell.state.mode === 'daily' ? 'Mehr Rätsel' : 'Neue Aufgabe';
+  ui.giveUp.textContent = playing ? (armedAt && Date.now() - armedAt < GIVE_UP_WINDOW ? 'Wirklich?' : 'Aufgeben') : shell.state.duel ? 'Zur Startseite' : game.status === 'won' && shell.state.mode === 'daily' ? 'Mehr Rätsel' : 'Neue Aufgabe';
+  ui.giveUp.classList.toggle('is-go', !playing);
   ui.giveUp.classList.toggle('is-armed', playing && armedAt > 0 && Date.now() - armedAt < GIVE_UP_WINDOW);
+}
+
+// Die Rechnung, die gerade entsteht. Der umrandete Platz zeigt, was als Nächstes dran ist.
+function renderSum(items, playing) {
+  ui.sum.hidden = !playing;
+  const first = items.find((item) => item?.index === selected);
+  const part = (text, className, next) => {
+    const span = el('span', className, text ?? '?');
+    span.classList.toggle('is-open', text == null);
+    span.classList.toggle('is-next', next);
+    return span;
+  };
+  ui.sum.replaceChildren(
+    part(first ? String(first.v) : null, '', !first),
+    part(op != null ? OPS[op] : null, 'is-op', Boolean(first) && op == null),
+    part(null, '', op != null),
+  );
 }
 
 // ---------- Eingabe ----------
@@ -178,6 +205,7 @@ function onTile(index) {
   op = null;
   // Das Ergebnis ist gleich markiert, damit man direkt weiterrechnen kann.
   selected = game.numbers.length + game.steps.length - 1;
+  fresh = selected;
   if (game.status === 'won') {
     selected = null;
     shell.win(game);
@@ -236,6 +264,7 @@ function onGiveUp() {
   op = null;
   giveUp(game);
   shell.lose(game);
+  if (shell.state.duel) setTimeout(() => shell.showStats(), 1600);
 }
 
 ui.tiles.addEventListener('click', (event) => {

@@ -1,17 +1,18 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" data-game="wordle">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Wordle auf Deutsch: Errate das Wort mit fünf Buchstaben in sechs Versuchen.">
-  <meta name="theme-color" content="#221921" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#fff8f0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1d1735" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#b9a4ff" media="(prefers-color-scheme: light)">
   <title>Wordle Deutsch</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='6' y='10' width='88' height='84' rx='22' fill='%231c5f2d'/%3E%3Crect x='6' y='4' width='88' height='84' rx='22' fill='%232a8540'/%3E%3Ctext x='50' y='66' font-size='58' font-family='Arial Rounded MT Bold,Arial,sans-serif' font-weight='bold' text-anchor='middle' fill='white'%3EW%3C/text%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23b9a4ff'/%3E%3Ctext x='50' y='73' font-size='64' font-family='Arial Black,Arial,sans-serif' font-weight='900' text-anchor='middle' fill='%2317161f'%3EW%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@600;700;800;900&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400..900&display=swap">
   <link rel="stylesheet" href="../shared/style.css">
+  <link rel="stylesheet" href="wordle.css">
   <script src="../shared/theme.js"></script>
   <script type="module" src="app.js"></script>
 </head>
@@ -25,14 +26,15 @@
   <!-- Spiel -->
   <div id="game-screen" class="screen" hidden>
     <header class="game-header">
-      <button id="switch-profile" class="profile-chip" type="button" aria-label="Profil wechseln">
-        <span class="avatar avatar-small" aria-hidden="true"></span>
-        <span class="profile-chip-name"></span>
-        <svg class="ico chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9.5l5-5 5 5M7 14.5l5 5 5-5"/></svg>
-      </button>
-      <a class="logo-mini" href="../" aria-label="Wordle – zur Spielauswahl">
-        <span class="lt s-correct" style="--r:-6deg" aria-hidden="true">W</span><span class="logo-mini-rest" aria-hidden="true">ordle</span>
-      </a>
+      <a class="back-button" href="../" aria-label="Zur Spielauswahl"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+      <div class="game-title">
+        <h1>Wordle</h1>
+        <button id="switch-profile" class="profile-chip" type="button" aria-label="Profil wechseln">
+          <span class="avatar avatar-small" aria-hidden="true"></span>
+          <span class="profile-chip-name"></span>
+          <svg class="ico chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9.5l5-5 5 5M7 14.5l5 5 5-5"/></svg>
+        </button>
+      </div>
       <div class="header-actions">
         <button class="icon-button" type="button" data-open="help-dialog" aria-label="Spielregeln">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.3"/><path d="M9.4 9.4a2.7 2.7 0 0 1 5.3.8c0 1.9-2.7 2.2-2.7 4"/><circle cx="12" cy="17.4" r=".7" fill="currentColor"/></svg>

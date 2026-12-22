@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" data-game="crossword">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Kreuzworträtsel auf Deutsch: leicht, mittel und schwer, dazu jeden Tag ein neues Rätsel.">
-  <meta name="theme-color" content="#221921" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#fff8f0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#262009" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#ffd02f" media="(prefers-color-scheme: light)">
   <title>Kreuzworträtsel</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='6' y='10' width='88' height='84' rx='22' fill='%23b8820a'/%3E%3Crect x='6' y='4' width='88' height='84' rx='22' fill='%23f5b32a'/%3E%3Cpath d='M14 36h72M14 62h72M40 14v68M66 14v68' stroke='%237a5200' stroke-opacity='.55' stroke-width='3'/%3E%3Ctext x='53' y='58' font-size='30' font-family='Arial Rounded MT Bold,Arial,sans-serif' font-weight='bold' text-anchor='middle' fill='%232a1a00'%3EK%3C/text%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23ffd02f'/%3E%3Cpath d='M20 38h60v24H20zM38 20h24v60H38z' fill='%23fff' stroke='%2317161f' stroke-width='6' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@600;700;800;900&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400..900&display=swap">
   <link rel="stylesheet" href="../shared/style.css">
   <link rel="stylesheet" href="../shared/puzzle.css">
   <link rel="stylesheet" href="crossword.css">
@@ -25,16 +25,17 @@
   </main>
 
   <!-- Spiel -->
-  <div id="game-screen" class="screen" hidden>
+  <div id="game-screen" class="screen split" hidden>
     <header class="game-header">
-      <button id="switch-profile" class="profile-chip" type="button" aria-label="Profil wechseln">
-        <span class="avatar avatar-small" aria-hidden="true"></span>
-        <span class="profile-chip-name"></span>
-        <svg class="ico chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9.5l5-5 5 5M7 14.5l5 5 5-5"/></svg>
-      </button>
-      <a class="logo-mini" href="../" aria-label="Kreuzworträtsel – zur Spielauswahl">
-        <span class="lt s-present" style="--r:-6deg" aria-hidden="true">K</span><span class="logo-mini-rest" aria-hidden="true">reuzwort</span>
-      </a>
+      <a class="back-button" href="../" aria-label="Zur Spielauswahl"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+      <div class="game-title">
+        <h1>Kreuzworträtsel</h1>
+        <button id="switch-profile" class="profile-chip" type="button" aria-label="Profil wechseln">
+          <span class="avatar avatar-small" aria-hidden="true"></span>
+          <span class="profile-chip-name"></span>
+          <svg class="ico chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9.5l5-5 5 5M7 14.5l5 5 5-5"/></svg>
+        </button>
+      </div>
       <div class="header-actions">
         <button class="icon-button" type="button" data-open="help-dialog" aria-label="Spielregeln">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.3"/><path d="M9.4 9.4a2.7 2.7 0 0 1 5.3.8c0 1.9-2.7 2.2-2.7 4"/><circle cx="12" cy="17.4" r=".7" fill="currentColor"/></svg>
@@ -58,31 +59,40 @@
     <div class="puzzle-info" aria-live="off">
       <span class="puzzle-clock" aria-label="Zeit"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 3h5"/></svg><strong id="puzzle-time">0:00</strong></span>
       <span id="puzzle-level" class="puzzle-level"></span>
-      <span class="puzzle-mistakes">Fehler <strong id="puzzle-mistakes">0</strong></span>
+      <span class="puzzle-count"><strong id="puzzle-words">0/0</strong> <span id="puzzle-mistakes">Wörter</span></span>
     </div>
 
-    <main class="cw-main">
+    <main class="play-area">
       <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
       <div id="sr-status" class="sr-only" aria-live="polite" aria-atomic="true"></div>
       <div id="board" class="cw-board" role="group" aria-label="Kreuzworträtsel-Gitter"></div>
-      <div id="creating" class="cw-creating" hidden>Rätsel wird erstellt …</div>
+      <div id="creating" class="creating" hidden>Rätsel wird erstellt …</div>
     </main>
 
-    <!-- Der aktuelle Hinweis, davor und danach springen, alle Hinweise anzeigen -->
-    <div class="cw-clue">
-      <button id="clue-prev" class="cw-clue-nav" type="button" aria-label="Vorheriger Hinweis">
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
-      </button>
-      <button id="clue-text" class="cw-clue-text" type="button" aria-label="Alle Hinweise anzeigen">
-        <span id="clue-meta" class="cw-clue-meta"></span>
-        <span id="clue-body" class="cw-clue-body"></span>
-      </button>
-      <button id="clue-next" class="cw-clue-nav" type="button" aria-label="Nächster Hinweis">
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
-      </button>
-    </div>
+    <div class="controls">
+      <!-- Der aktuelle Hinweis, davor und danach springen, antippen zeigt alle Hinweise -->
+      <div class="cw-clue">
+        <button id="clue-prev" class="cw-clue-nav" type="button" aria-label="Vorheriger Hinweis">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <button id="clue-text" class="cw-clue-text" type="button">
+          <span id="clue-body" class="cw-clue-body"></span>
+          <span id="clue-meta" class="cw-clue-meta"></span>
+        </button>
+        <button id="clue-next" class="cw-clue-nav" type="button" aria-label="Nächster Hinweis">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+        </button>
+      </div>
 
-    <div id="keyboard" class="keyboard cw-keyboard" aria-label="Tastatur"></div>
+      <!-- Am Desktop: alle Hinweise neben dem Gitter -->
+      <div id="clue-panel" class="cw-panel">
+        <section><h2>Waagerecht</h2><ol class="clue-list" data-clues="across"></ol></section>
+        <section><h2>Senkrecht</h2><ol class="clue-list" data-clues="down"></ol></section>
+      </div>
+      <button id="hint-wide" class="button button-secondary cw-hint-wide" type="button">Buchstabe zeigen</button>
+
+      <div id="keyboard" class="keyboard cw-keyboard" aria-label="Tastatur"></div>
+    </div>
   </div>
 
   <!-- Alle Hinweise -->
@@ -92,10 +102,10 @@
       <div class="grabber" aria-hidden="true"></div>
       <button class="dialog-close" type="button" data-close aria-label="Schließen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       <h2 id="clues-title">Hinweise</h2>
-      <h3>Waagerecht →</h3>
-      <ol id="clues-across" class="clue-list"></ol>
-      <h3>Senkrecht ↓</h3>
-      <ol id="clues-down" class="clue-list"></ol>
+      <h3>Waagerecht</h3>
+      <ol class="clue-list" data-clues="across"></ol>
+      <h3>Senkrecht</h3>
+      <ol class="clue-list" data-clues="down"></ol>
     </div>
   </dialog>
 
@@ -108,10 +118,12 @@
       <h2 id="help-title">So wird gespielt</h2>
       <p>Trage die gesuchten Wörter ins Gitter ein. Die Zahl im Feld verweist auf den Hinweis, und die Wörter kreuzen sich: Ein Buchstabe gehört oft zu einem waagerechten und einem senkrechten Wort.</p>
       <ul class="help-list">
-        <li>Tippe ein Feld an, dann die Buchstaben auf der Tastatur. Tippst du dasselbe Feld nochmal an, wechselt die Richtung (waagerecht ↔ senkrecht).</li>
-        <li>Über der Tastatur steht der Hinweis zum markierten Wort, dazu die Zahl der Buchstaben. Mit den Pfeilen springst du zum nächsten oder vorherigen Hinweis, ein Tipp auf den Hinweis zeigt alle.</li>
+        <li>Tippe ein Feld an und schreib das Wort. Steht ein Buchstabe schon da, kannst du ihn mitschreiben oder auslassen, beides klappt.</li>
+        <li>Tippst du dasselbe Feld nochmal an, wechselt die Richtung (waagerecht oder senkrecht).</li>
+        <li>Ist ein Wort voll, wird es geprüft: Stimmt es, wird es grün und steht fest. Falsche Buchstaben werden rot und zählen als Fehler.</li>
+        <li>Danach geht es von selbst mit dem nächsten Hinweis weiter. Mit den Pfeilen neben dem Hinweis blätterst du, ein Tipp auf den Hinweis zeigt alle.</li>
+        <li>Kommst du nicht weiter, zeigt „Tipp“ den richtigen Buchstaben im markierten Feld. Das zählt als ein Fehler.</li>
         <li>Ä, Ö und Ü sind eigene Buchstaben. ß wird als SS geschrieben.</li>
-        <li>Ein falscher Buchstabe wird rot und zählt als Fehler. Du kannst ihn einfach überschreiben.</li>
       </ul>
       <h3>Die Modi</h3>
       <ul class="help-list">
@@ -120,7 +132,7 @@
       </ul>
       <p>Für Erfolge gibt es Abzeichen in Bronze, Silber und Gold (unter „Statistik“ → „Abzeichen“). In der Rangliste vergleicht ihr euch.</p>
       <h3>Tasten</h3>
-      <p>Buchstaben tippen, Rücktaste löscht, Pfeiltasten bewegen die Markierung, Leertaste wechselt die Richtung, Tab oder Enter springt zum nächsten Hinweis.</p>
+      <p>Buchstaben tippen, Rücktaste löscht, Leertaste wechselt die Richtung, Tab oder Enter springt zum nächsten Hinweis (mit Umschalt zum vorherigen). Die Pfeiltasten bewegen die Markierung; quer zum Wort drehen sie zuerst die Richtung.</p>
     </div>
   </dialog>
 
@@ -222,9 +234,16 @@
       <label class="setting">
         <span>
           <strong>Fehler anzeigen</strong>
-          <small>Falsche Buchstaben werden sofort rot. Gilt für dein Profil.</small>
+          <small>Volle Wörter werden geprüft: richtige werden grün, falsche Buchstaben rot. Gilt für dein Profil.</small>
         </span>
         <input id="show-errors" type="checkbox" role="switch">
+      </label>
+      <label class="setting">
+        <span>
+          <strong>Automatisch weiter</strong>
+          <small>Nach einem fertigen Wort zum nächsten Hinweis springen. Gilt für dein Profil.</small>
+        </span>
+        <input id="auto-next" type="checkbox" role="switch">
       </label>
       <label class="setting">
         <span>

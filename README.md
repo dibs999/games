@@ -21,8 +21,11 @@ Spielstände und Statistiken liegen im Profil und sind auf allen Geräten gleich
     (Einzelkandidaten, Paare, Drillinge, X-Wing, Annahme-Probe). Jedes Rätsel hat genau eine Lösung.
 
 - **Kreuzworträtsel** – Leicht, Mittel und Schwer, dazu ein Tagesrätsel (Wochenplan wie beim Sudoku).
+  - Wörter einfach schreiben: Buchstaben, die schon dastehen, kann man mitschreiben oder auslassen. Geprüft wird ein
+    Wort, sobald es voll ist. Fertige Wörter werden grün und stehen fest, danach geht es zum nächsten Hinweis.
+  - „Tipp“ zeigt den richtigen Buchstaben und zählt als ein Fehler.
   - Das Gitter wird im Browser aus einer Liste von über 1.100 Wörtern mit Hinweisen gebaut (`crossword/words.js`). Je schwerer die Stufe, desto größer das Gitter und desto kniffliger die Wörter.
-  - Hinweisleiste mit den Pfeilen für den nächsten und vorherigen Hinweis, Liste aller Hinweise, eigene Buchstaben-Tastatur mit Ä, Ö, Ü (ß wird als SS geschrieben).
+  - Hinweisleiste mit den Pfeilen für den nächsten und vorherigen Hinweis, Liste aller Hinweise (am Desktop fest neben dem Gitter), eigene Buchstaben-Tastatur mit Ä, Ö, Ü (ß wird als SS geschrieben).
   - Uhr, Fehleranzeige, Speichern pro Profil (auch auf anderen Geräten fortsetzbar), Bestzeiten je Stufe.
 
 - **Zahlenjagd** – Aus sechs Zahlen mit + − × ÷ die Zielzahl erreichen (leicht 4, mittel 5, schwer 6 Zahlen).
@@ -33,6 +36,11 @@ Spielstände und Statistiken liegen im Profil und sind auf allen Geräten gleich
   - 11 Stufen vom Marienkäfer bis zum Wal; zwei Wale verschwinden mit großem Konfetti (Doppel-Wal).
   - **Tages-Runde** (alle Profile erhalten am selben Tag dieselbe Tier-Reihenfolge) und **Klassisch** (endlos auf Highscore).
   - Wer Tier-Suika einmal auslässt, bricht keine Serie.
+
+**Duelle:** Jedes Profil kann ein anderes herausfordern. Beide bekommen dasselbe Rätsel (bei Suika dieselbe
+Tier-Reihenfolge), wann sie wollen, bis zu 14 Tage lang. Bei Rätseln gewinnt die kürzere Zeit, jeder Fehler kostet
+30 Sekunden. Bei Wordle zählen zuerst die Versuche, bei Suika die Punkte. Herausforderungen und Ergebnisse stehen auf
+der Spieleseite, mit Zwischenstand und „Revanche“.
 
 **Tages-Serie:** Bei den Rätselspielen (Sudoku, Kreuzworträtsel, Zahlenjagd) hat jedes Spiel sein
 Tagesrätsel, aber es gibt nur **eine gemeinsame Serie**: Ein Tag zählt, sobald man irgendein Tagesrätsel (oder das
@@ -48,7 +56,7 @@ Reine statische Webseite (HTML, CSS, JavaScript ohne Build) – läuft kostenlos
 ## Aufbau
 
 ```
-index.html, hub.js     Startseite: Profil wählen, Spiel wählen
+index.html, hub.js, hub.css   Startseite: Profil wählen, Spiel wählen, Duelle
 shared/                gemeinsamer Code aller Spiele
   store.js             Speichern der Profile (Supabase oder Browser), Zusammenführen bei Konflikten
   profile.js           Profildaten über alle Spiele (Normalisieren, Zusammenführen)
@@ -59,12 +67,14 @@ shared/                gemeinsamer Code aller Spiele
   puzzle-stats.js, puzzle-ui.js, puzzle.css   Statistik, Ranglisten, Abzeichen-Ansicht für Rätselspiele
   puzzle-shell.js      fertiges Gerüst eines Rätselspiels (Kopf, Stufen, Uhr, Speichern, Statistik, Rangliste, Hilfe)
   streak.js            die gemeinsame Tages-Serie
+  duel.js, duel-ui.js  Duelle: Regeln und Speichern, Anzeige in den Spielen
+  keys.js              Bildschirmtasten, die schon beim Berühren reagieren
   random.js            Zufall, der überall gleich ist (für die Tagesrätsel)
   style.css, theme.js  Gestaltung (inkl. dunklem Design und hohem Kontrast)
   config.js            Supabase-Zugangsdaten
-wordle/                das Spiel Wordle (index.html, app.js, game.js, words.js)
+wordle/                das Spiel Wordle (index.html, app.js, game.js, words.js, wordle.css)
 sudoku/                das Spiel Sudoku (index.html, app.js, logic.js, data.js, sudoku.css)
-crossword/             das Kreuzworträtsel (index.html, app.js, logic.js, data.js, words.js, crossword.css)
+crossword/             das Kreuzworträtsel (index.html, app.js, cursor.js, logic.js, data.js, words.js, crossword.css)
 numbers/               die Zahlenjagd (index.html, app.js, logic.js, data.js, numbers.css)
 suika/                 Tier-Suika (index.html, app.js, animals.js, physics.js, data.js, suika.css)
 supabase/schema.sql    Tabelle und Zugriffsregeln für Supabase
@@ -80,12 +90,22 @@ Node getestet.
 Alles liegt in einer Tabelle `profiles` (Name und ein JSON-Feld `data`). Im JSON hat jedes Spiel seinen Abschnitt:
 Wordle auf oberster Ebene (`daily`, `endless`, `extreme`, `stats`, `blitzStats` …), Sudoku unter `sudoku`, das
 Kreuzworträtsel unter `crossword`, die Zahlenjagd unter `numbers`. Die gemeinsame Serie steht
-unter `dayStreak`.
+unter `dayStreak`, die Duelle unter `duels`.
 Abzeichen aller Spiele stehen gemeinsam unter `achievements` (Kennung → Datum).
 
 Zwei Geräte können gleichzeitig spielen: Beim Speichern wird nur überschrieben, wenn der Server noch den Stand hat,
 auf dem die Daten aufbauen. Sonst werden beide Stände zusammengeführt (weiter fortgeschrittenes Spiel gewinnt,
 Statistiken zählen nur hoch, Abzeichen werden vereinigt). Unbekannte Schlüssel bleiben dabei erhalten.
+
+Bei einem Duell schreibt jeder nur in sein eigenes Profil: Der eine speichert die Herausforderung (`to`), der andere
+seine Antwort (`from`) unter derselben Kennung. Das Rätsel folgt aus der Kennung und wird nicht gespeichert. Eine eigene
+Tabelle braucht es dafür nicht.
+
+### Gestaltung
+
+Jedes Spiel hat eine Farbe, die die ganze Seite füllt. Sie hängt am Attribut `data-game` im `<html>`-Tag und steht in
+`shared/style.css` (`--game` hell, `--night` dunkel), dazu die Farbe der Browserleiste in `shared/theme.js`. Alle
+übrigen Töne leiten sich davon ab.
 
 ### Ein neues Spiel hinzufügen
 

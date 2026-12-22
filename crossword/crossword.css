@@ -1,46 +1,21 @@
-/* Kreuzworträtsel: Gitter, Hinweisleiste, Tastatur. Farben und Grundformen kommen aus ../shared/style.css. */
-
-#game-screen {
-  --cw-user: color-mix(in srgb, var(--sky) 80%, var(--text));
-  --cw-wrong: #e2483d;
-  --cw-word: color-mix(in srgb, var(--accent) 14%, var(--surface));
-  --cw-word-line: color-mix(in srgb, var(--accent) 40%, var(--line));
-  --cw-selected: color-mix(in srgb, var(--accent) 40%, var(--surface));
-}
-
-/* Der Name ist länger als bei den anderen Spielen: etwas kleiner, damit er zwischen Profil und Knöpfen Platz hat. */
-.logo-mini {
-  font-size: 21px;
-}
-
-.logo-mini .lt {
-  width: 27px;
-  height: 27px;
-  font-size: 18px;
-}
+/* Kreuzworträtsel: Gitter, Hinweis, Tastatur, Hinweisliste. Grundformen kommen aus ../shared/style.css. */
 
 /* ---------- Gitter ---------- */
 
-.cw-main {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  place-items: center;
-  padding: 6px 10px;
-  container-type: size;
-}
-
+/* Gedruckte Kästchen: weiß mit durchgehenden schwarzen Linien. Die Linie ist der Schatten jedes Feldes. */
 .cw-board {
   --w: 9;
   --h: 9;
-  --cell: min(calc((100cqw - 2px * (var(--w) - 1)) / var(--w)), calc((100cqh - 2px * (var(--h) - 1)) / var(--h)), 52px);
+  --gap: 1.5px;
+  --cell: min(calc((100cqw - var(--gap) * (var(--w) + 1)) / var(--w)), calc((100cqh - var(--gap) * (var(--h) + 1)) / var(--h)), 62px);
+  --rule: var(--ink);
   display: grid;
   grid-template-columns: repeat(var(--w), var(--cell));
   grid-auto-rows: var(--cell);
-  gap: 2px;
+  gap: var(--gap);
   user-select: none;
   -webkit-user-select: none;
+  touch-action: manipulation;
 }
 
 .cw-void {
@@ -53,190 +28,154 @@
   place-items: center;
   min-width: 0;
   min-height: 0;
-  padding: 0;
-  border: 2px solid var(--line);
-  border-radius: calc(var(--cell) * 0.16);
   background: var(--surface);
-  color: var(--cw-user);
-  font-family: var(--font);
-  font-weight: 900;
-  font-size: calc(var(--cell) * 0.54);
+  box-shadow: 0 0 0 var(--gap) var(--rule);
+  color: var(--text);
+  font-weight: 600;
+  font-size: calc(var(--cell) * 0.6);
   line-height: 1;
   text-transform: uppercase;
-  touch-action: manipulation;
+  transition: background-color 0.12s ease;
+}
+
+.cw-cell.is-done {
+  background: var(--done-soft);
+  color: var(--done-text);
 }
 
 .cw-cell.is-word {
-  background: var(--cw-word);
-  border-color: var(--cw-word-line);
-}
-
-.cw-cell.is-selected {
-  background: var(--cw-selected);
-  border-color: var(--accent);
-  z-index: 1;
+  background: var(--pick-soft);
 }
 
 .cw-cell.is-wrong {
-  background: color-mix(in srgb, var(--cw-wrong) 16%, var(--surface));
-  color: var(--cw-wrong);
+  background: var(--wrong-soft);
+  color: var(--wrong);
 }
 
-.cw-cell.is-wrong.is-selected {
-  background: color-mix(in srgb, var(--cw-wrong) 32%, var(--surface));
+.cw-cell.is-selected {
+  z-index: 1;
+  background: var(--pick);
+  color: var(--on-pick);
 }
 
+.cw-cell.is-selected.is-wrong {
+  background: var(--wrong);
+  color: var(--surface);
+}
+
+/* Die Markierung selbst zeigt, wo man ist; der Rahmen des Browsers würde doppelt markieren. */
 .cw-cell:focus-visible {
-  z-index: 2;
-  outline-offset: 1px;
+  outline: none;
+}
+
+.cw-board:focus-within .cw-cell.is-selected:focus-visible {
+  box-shadow: 0 0 0 var(--gap) var(--rule), 0 0 0 4px var(--focus);
 }
 
 .cw-letter {
-  padding-top: calc(var(--cell) * 0.05);
+  padding-top: calc(var(--cell) * 0.1);
 }
 
 .cw-num {
   position: absolute;
-  top: calc(var(--cell) * 0.04);
-  left: calc(var(--cell) * 0.09);
-  color: var(--muted);
-  font-weight: 800;
+  top: calc(var(--cell) * 0.05);
+  left: calc(var(--cell) * 0.07);
+  font-weight: 500;
   font-size: max(8px, calc(var(--cell) * 0.25));
   line-height: 1;
+  opacity: 0.75;
   pointer-events: none;
 }
 
-.cw-cell.is-wrong .cw-num {
-  color: var(--cw-wrong);
+/* Rückmeldungen: Wort fertig (Welle), Wort falsch (wackelt), vorhandener Buchstabe bestätigt (kurzer Puls). */
+.cw-cell.fx-done { animation: cw-done 0.45s ease both; animation-delay: calc(var(--k, 0) * 38ms); }
+.cw-cell.fx-wrong { animation: cw-wrong 0.4s ease; }
+.cw-cell.fx-echo .cw-letter { animation: cw-echo 0.28s ease; }
+
+@keyframes cw-done {
+  40% { z-index: 2; background: var(--correct); color: var(--on-correct); transform: scale(1.14); }
 }
 
-/* Gelöst: eine Welle läuft diagonal übers Gitter. */
-.cw-board.is-won .cw-cell {
-  animation: cell-wave 0.6s ease both;
-  animation-delay: calc(var(--d) * 40ms);
+@keyframes cw-wrong {
+  20%, 60% { transform: translateX(-3px); }
+  40%, 80% { transform: translateX(3px); }
 }
 
-@keyframes cell-wave {
-  0% { transform: scale(1); }
-  40% { transform: scale(1.2); z-index: 3; }
-  100% { transform: scale(1); }
+@keyframes cw-echo {
+  50% { transform: scale(1.45); }
 }
 
-.cw-creating {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  display: grid;
-  place-items: center;
-  background: color-mix(in srgb, var(--surface) 80%, transparent);
-  color: var(--text);
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 20px;
-}
-
-/* ---------- Hinweisleiste ---------- */
+/* ---------- Der aktuelle Hinweis ---------- */
 
 .cw-clue {
   display: flex;
   align-items: stretch;
-  gap: 6px;
-  width: 100%;
-  max-width: 520px;
-  margin: 0 auto;
-  padding: 4px 10px 6px;
+  gap: 2px;
+  margin: 0 8px 8px;
+  border-radius: 16px;
+  background: var(--strong);
+  color: var(--on-strong);
 }
 
 .cw-clue-nav {
   flex: none;
   display: grid;
   place-items: center;
-  width: 44px;
-  padding: 0;
-  border-radius: 16px;
-  background: var(--surface);
-  border: 2px solid var(--line);
-  box-shadow: 0 3px 0 var(--surface-edge);
-  color: var(--text);
+  width: 46px;
 }
 
 .cw-clue-nav .ico {
-  width: 20px;
-  height: 20px;
-  stroke-width: 3;
+  width: 22px;
+  height: 22px;
 }
 
-.cw-clue-nav:active,
-.cw-clue-text:active {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 var(--surface-edge);
+.cw-clue-nav:active {
+  opacity: 0.5;
 }
 
 .cw-clue-text {
   flex: 1;
   min-width: 0;
+  min-height: 64px;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 2px;
-  min-height: 58px;
-  padding: 6px 12px;
-  border-radius: 18px;
-  background: var(--grape-soft);
-  border: 2px solid var(--grape);
-  box-shadow: 0 3px 0 var(--grape);
-  color: var(--text);
+  gap: 3px;
+  padding: 8px 0;
   text-align: left;
 }
 
-.cw-clue-meta {
-  overflow: hidden;
-  color: var(--grape);
-  font-weight: 900;
-  font-size: 12.5px;
-  line-height: 1.1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.cw-clue-body {
+  font-weight: 600;
+  font-size: 17px;
+  line-height: 1.22;
+  overflow-wrap: anywhere;
 }
 
-.cw-clue-body {
-  display: -webkit-box;
-  overflow: hidden;
-  font-weight: 800;
-  font-size: 15px;
-  line-height: 1.22;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+.cw-clue-meta {
+  font-size: 13.5px;
+  line-height: 1.2;
+  opacity: 0.75;
 }
 
 /* ---------- Tastatur ---------- */
 
-.cw-keyboard {
-  gap: 6px;
-  padding: 2px 5px max(10px, env(safe-area-inset-bottom));
-}
-
 .cw-keyboard .key {
-  height: clamp(40px, 6.4dvh, 50px);
-}
-
-.cw-keyboard .key[data-key="DIR"] {
-  background: var(--grape-soft);
-  color: var(--grape);
-  box-shadow: 0 3px 0 var(--grape);
-  font-size: 0.8rem;
-  text-transform: none;
+  height: clamp(40px, 6.2dvh, 54px);
 }
 
 .cw-keyboard .key-wide {
-  flex-grow: 1.5;
+  flex-grow: 1.55;
+}
+
+.key[data-key="HINT"] {
+  background: var(--track);
+  color: var(--fg);
 }
 
 /* ---------- Liste aller Hinweise ---------- */
 
 .clue-list {
-  display: grid;
-  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -244,98 +183,116 @@
 
 .clue-item {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
-  align-items: center;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  align-items: baseline;
   gap: 8px;
   width: 100%;
-  padding: 9px 12px;
-  border-radius: 14px;
-  background: var(--surface-soft);
-  border: 2px solid var(--line);
-  color: var(--text);
-  font-weight: 700;
-  font-size: 14.5px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  color: inherit;
+  font-size: 15.5px;
   line-height: 1.3;
   text-align: left;
 }
 
-.clue-item.is-current {
-  background: var(--grape-soft);
-  border-color: var(--grape);
-}
-
-.clue-item.is-done {
-  color: var(--muted);
-}
-
-.clue-item.is-done .clue-text {
-  text-decoration: line-through;
-}
-
 .clue-num {
-  color: var(--accent);
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 17px;
-  text-align: center;
+  font-weight: 700;
+  text-align: right;
 }
 
 .clue-len {
-  color: var(--muted);
+  font-size: 14px;
+  opacity: 0.65;
+}
+
+.clue-item.is-crossing {
+  background: var(--track);
+}
+
+.clue-item.is-current {
+  background: var(--strong);
+  color: var(--on-strong);
+}
+
+.clue-item.is-done:not(.is-current) .clue-text {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+.dialog .clue-list {
+  margin-inline: -10px;
+}
+
+/* Am Desktop stehen alle Hinweise fest neben dem Gitter. */
+.cw-panel {
+  display: none;
+}
+
+.cw-panel h2 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 6px 10px 6px;
+  background: var(--page);
   font-weight: 800;
-  font-size: 12.5px;
-  white-space: nowrap;
+  font-size: 18px;
+}
+
+.cw-hint-wide {
+  display: none;
 }
 
 /* ---------- Kleine und flache Bildschirme ---------- */
 
 @media (max-height: 700px) {
-  .puzzle-info { margin-top: 4px; }
-  .cw-main { padding: 4px 10px; }
-  .cw-clue-text { min-height: 52px; }
-  .cw-keyboard { gap: 5px; }
+  .cw-clue-text { min-height: 56px; }
+  .cw-clue-body { font-size: 16px; }
 }
 
 @media (orientation: portrait) and (max-height: 620px) {
-  .game-header { height: 48px; }
-  .mode-tabs { margin-top: 2px; padding: 3px; }
-  .mode-tab { min-height: 32px; font-size: 14.5px; }
-  .puzzle-info { margin-top: 2px; }
-  .puzzle-clock strong,
-  .puzzle-mistakes strong { font-size: 17px; }
-  .cw-clue { padding-top: 2px; padding-bottom: 4px; }
-  .cw-clue-text { min-height: 46px; padding: 4px 10px; }
-  .cw-clue-body { font-size: 13.5px; }
-  .cw-keyboard { gap: 4px; }
+  .cw-clue { margin-bottom: 5px; }
+  .cw-clue-text { min-height: 48px; padding: 5px 0; }
+  .cw-clue-body { font-size: 15px; }
   .cw-keyboard .key { height: 36px; }
 }
 
-/* Handy quer: Gitter links, Bedienung rechts. */
-@media (orientation: landscape) and (max-height: 520px) {
-  #game-screen {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
-    grid-template-rows: auto auto auto auto minmax(0, 1fr);
-    grid-template-areas:
-      "header header"
-      "main tabs"
-      "main info"
-      "main clue"
-      "main keys";
-    align-content: start;
-    max-width: 960px;
+@media (min-width: 900px) and (min-height: 521px) {
+  .split .controls {
+    display: flex;
+    flex-direction: column;
+    padding-top: 20px;
   }
 
-  .game-header { grid-area: header; height: 50px; }
-  .mode-tabs { grid-area: tabs; margin-top: 2px; }
-  .mode-tab { min-width: 0; min-height: 32px; padding-inline: 4px; overflow: hidden; font-size: 13px; text-overflow: ellipsis; }
-  .puzzle-info { grid-area: info; margin: 6px 0 0; padding: 0 12px; max-width: none; }
-  .cw-main { grid-area: main; padding: 4px 8px 8px 12px; }
-  .cw-clue { grid-area: clue; max-width: none; padding: 6px 12px 4px; }
-  .cw-clue-text { min-height: 44px; padding: 3px 10px; }
-  .cw-clue-meta { font-size: 11.5px; }
-  .cw-clue-body { font-size: 13px; }
-  .cw-clue-nav { width: 36px; }
-  .cw-keyboard { grid-area: keys; align-self: start; gap: 4px; padding: 4px 8px 6px; }
-  .cw-keyboard .key { height: 32px; font-size: 0.95rem; }
+  .cw-clue { flex: none; margin: 0 0 10px; }
+  .cw-clue-text { min-height: 78px; }
+  .cw-clue-body { font-size: 19px; }
+
+  .cw-panel {
+    display: grid;
+    flex: 1;
+    align-content: start;
+    gap: 14px;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--fg) 35%, transparent) transparent;
+  }
+}
+
+/* Mit Maus und echter Tastatur braucht es keine Tasten auf dem Bildschirm, der Tipp steht dann unter der Liste. */
+@media (min-width: 900px) and (min-height: 521px) and (hover: hover) and (pointer: fine) {
+  .cw-keyboard { display: none; }
+  .cw-hint-wide { display: inline-flex; flex: none; margin-top: 12px; }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .split .controls { padding-top: 6px; }
+  .cw-clue { margin: 0 0 6px; }
+  .cw-clue-text { min-height: 46px; padding: 4px 0; }
+  .cw-clue-body { font-size: 15px; }
+  .cw-clue-nav { width: 38px; }
+  .cw-keyboard { gap: 4px; padding: 0; }
+  .cw-keyboard .key { height: clamp(30px, 11dvh, 46px); font-size: 16px; }
 }

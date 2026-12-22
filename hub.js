@@ -5,6 +5,16 @@ import { $, el, fillAvatar, openDialog, createToaster, bindDialogs } from './sha
 import { berlinDayKey } from './shared/day.js';
 import { currentDayStreak, solvedToday } from './shared/streak.js';
 import { emptyProfileData } from './shared/profile.js';
+import {
+  DUEL_GAMES,
+  PENALTY_MS,
+  challenge,
+  declineDuel,
+  duelTitle,
+  duelsFor,
+  resultText,
+  scoreAgainst,
+} from './shared/duel.js';
 import { lastProfileId, loadProfile, rememberProfile } from './shared/session.js';
 import {
   isCloud,
@@ -12,6 +22,7 @@ import {
   createProfile,
   flushPending,
   cleanName,
+  saveProfile,
   setActiveProfile,
   listLocalOnlyProfiles,
   importLocalProfile,
@@ -24,6 +35,7 @@ import { numbersAchievements, gameProgress as numbersProgress } from './numbers/
 import { dailyDifficulty as numbersDifficulty, DIFFICULTIES as NUMBERS_LEVELS } from './numbers/logic.js';
 import { dailyDifficulty as crosswordDifficulty, DIFFICULTIES as CROSSWORD_LEVELS } from './crossword/logic.js';
 import { suikaAchievements, formatScore } from './suika/data.js';
+import { ANIMALS, drawAnimal } from './suika/animals.js';
 
 const els = {
   profileScreen: $('profile-screen'),
@@ -39,12 +51,26 @@ const els = {
   newProfileName: $('new-profile-name'),
   newProfileError: $('new-profile-error'),
   gamesScreen: $('games-screen'),
-  gamesHello: $('games-hello'),
+  badges: $('games-badges'),
   streakCard: $('streak-card'),
   streakDays: $('streak-days'),
+  streakLabel: $('streak-label'),
+  todayGames: $('today-games'),
   streakText: $('streak-text'),
   gameList: $('game-list'),
   switchProfile: $('switch-profile'),
+  duelOpen: $('duel-open'),
+  duelSection: $('duel-section'),
+  duelNew: $('duel-new'),
+  duelPair: $('duel-pair'),
+  duelList: $('duel-list'),
+  duelDialog: $('duel-dialog'),
+  duelForm: $('duel-form'),
+  duelOpponents: $('duel-opponents'),
+  duelGames: $('duel-games'),
+  duelLevels: $('duel-levels'),
+  duelRule: $('duel-rule'),
+  duelSubmit: $('duel-submit'),
 };
 
 const state = {
@@ -59,22 +85,45 @@ const toast = createToaster(() => els.profileToasts);
 
 // ---------- Spiele ----------
 
-// Hier kommen weitere Spiele dazu: Ordner, Name, Kurzbeschreibung und eine Zeile Stand zum Profil.
+// Kacheln für die Bilder: Zeichen je Zelle, '.' ist leer. marks: Klasse je Zelle (Farbe).
+function cells(className, columns, letters, marks = {}) {
+  const spans = [...letters].map((ch, i) => `<i class="${ch === '.' ? 'is-void' : ''} ${marks[i] || ''}">${ch === '.' || ch === '_' ? '' : ch}</i>`);
+  return `<span class="art ${className}" style="--n:${columns}">${spans.join('')}</span>`;
+}
+
+// Ein kleiner Tierhaufen, gezeichnet wie im Spiel: [Stufe, x, y] in einem Feld von 300 × 200.
+const PILE = [[7, 78, 152], [5, 196, 172], [3, 146, 96], [6, 270, 118], [2, 206, 98], [1, 118, 60], [0, 232, 70]];
+
+function drawPile(canvas) {
+  const scale = 2;
+  canvas.width = 300 * scale;
+  canvas.height = 220 * scale;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
+  for (const [tier, x, y] of PILE) {
+    ctx.save();
+    ctx.translate(x, y);
+    drawAnimal(ctx, tier, ANIMALS[tier].radius * 0.98, { angle: ((x * 7) % 40) / 100 - 0.2 });
+    ctx.restore();
+  }
+}
+
+// Hier kommen weitere Spiele dazu: Ordner, Name, Kurzbeschreibung, Bild (art) und eine Zeile Stand zum Profil.
 const GAMES = [
   {
     id: 'wordle',
     href: 'wordle/',
     name: 'Wordle',
     text: 'Errate das Wort in sechs Versuchen',
-    icon: '<span class="lt s-correct" style="--r:-6deg" aria-hidden="true">W</span>',
+    art: cells('art-wordle', 5, 'SPIEL', { 0: 'is-present', 2: 'is-correct', 3: 'is-correct', 1: 'is-absent' }),
     status(data) {
       const pills = [];
       const daily = data.daily;
       if (daily?.day === state.today && daily.status === 'won') {
-        pills.push({ text: `Heute ✓ ${daily.guesses.length}/6`, kind: 'win' });
+        pills.push({ text: `✓ ${daily.guesses.length}/6`, kind: 'win' });
       } else if (daily?.day === state.today && daily.status === 'lost') {
-        pills.push({ text: 'Heute ✗', kind: 'open' });
-      } else pills.push({ text: 'Heute offen', kind: 'open' });
+        pills.push({ text: 'Nicht geschafft', kind: 'open' });
+      } else pills.push({ text: 'Offen', kind: 'open' });
       return pills;
     },
     doneToday: (data) => data.daily?.day === state.today && data.daily.status !== 'playing',
@@ -84,16 +133,15 @@ const GAMES = [
     href: 'sudoku/',
     name: 'Sudoku',
     text: 'Zahlenrätsel in drei Stufen',
-    icon:
-      '<svg class="game-icon-svg" viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="3" width="42" height="42" rx="9" class="gi-bg"/><path d="M17 8v32M31 8v32M8 17h32M8 31h32" class="gi-line"/><text x="24" y="29" text-anchor="middle" class="gi-num">9</text></svg>',
+    art: cells('art-sudoku', 3, '5_71_924_', { 1: 'is-user', 4: 'is-pick' }),
     status(data) {
       const pills = [];
       const daily = data.sudoku.daily;
       if (daily?.day === state.today && daily.status === 'won') {
-        pills.push({ text: `Heute ✓ ${formatTime(daily.time)}`, kind: 'win' });
+        pills.push({ text: `✓ ${formatTime(daily.time)}`, kind: 'win' });
       } else if (daily?.day === state.today && gameProgress(daily) >= 1000) {
-        pills.push({ text: 'Heute läuft', kind: 'open' });
-      } else pills.push({ text: `Heute offen · ${DIFFICULTIES[dailyDifficulty(state.today)].label.toLowerCase()}`, kind: 'open' });
+        pills.push({ text: 'Angefangen', kind: 'open' });
+      } else pills.push({ text: `Offen, ${DIFFICULTIES[dailyDifficulty(state.today)].label.toLowerCase()}`, kind: 'open' });
       return pills;
     },
     doneToday: (data) => data.sudoku.daily?.day === state.today && data.sudoku.daily.status === 'won',
@@ -103,18 +151,17 @@ const GAMES = [
     href: 'crossword/',
     name: 'Kreuzworträtsel',
     text: 'Wörter erraten mit Hinweisen',
-    icon:
-      '<svg class="game-icon-svg" viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="3" width="42" height="42" rx="9" class="gi-bg gi-yellow"/><g class="gi-cells"><rect x="7" y="7" width="8" height="8" rx="1.5"/><rect x="16" y="7" width="8" height="8" rx="1.5"/><rect x="25" y="7" width="8" height="8" rx="1.5"/><rect x="34" y="7" width="8" height="8" rx="1.5"/><rect x="16" y="16" width="8" height="8" rx="1.5"/><rect x="16" y="25" width="8" height="8" rx="1.5"/><rect x="7" y="25" width="8" height="8" rx="1.5"/><rect x="25" y="25" width="8" height="8" rx="1.5"/><rect x="34" y="25" width="8" height="8" rx="1.5"/><rect x="16" y="34" width="8" height="8" rx="1.5"/><rect x="34" y="16" width="8" height="8" rx="1.5"/></g></svg>',
+    art: cells('art-crossword', 6, 'RÄTSEL..O.....R...', { 0: 'is-pick', 1: 'is-word', 2: 'is-word', 3: 'is-word', 4: 'is-word', 5: 'is-word' }),
     status(data) {
       const pills = [];
       const daily = data.crossword.daily;
       if (daily?.day === state.today && daily.status === 'won') {
-        pills.push({ text: `Heute ✓ ${formatTime(daily.time)}`, kind: 'win' });
+        pills.push({ text: `✓ ${formatTime(daily.time)}`, kind: 'win' });
       } else if (daily?.day === state.today && crosswordProgress(daily) >= 1000) {
-        pills.push({ text: 'Heute läuft', kind: 'open' });
+        pills.push({ text: 'Angefangen', kind: 'open' });
       } else {
         const level = CROSSWORD_LEVELS[crosswordDifficulty(state.today)].label.toLowerCase();
-        pills.push({ text: `Heute offen · ${level}`, kind: 'open' });
+        pills.push({ text: `Offen, ${level}`, kind: 'open' });
       }
       return pills;
     },
@@ -125,7 +172,7 @@ const GAMES = [
     href: 'numbers/',
     name: 'Zahlenjagd',
     text: 'Mit Rechnen zur Zielzahl',
-    icon: '<span class="game-icon-tile gi-accent" aria-hidden="true">×</span>',
+    art: '<span class="art art-numbers"><i>7</i><i class="is-op">×</i><i>8</i></span>',
     status: (data) => puzzleStatus(data, 'numbers', numbersProgress, numbersDifficulty, NUMBERS_LEVELS),
     doneToday: (data) => data.numbers.daily?.day === state.today && data.numbers.daily.status === 'won',
   },
@@ -134,17 +181,16 @@ const GAMES = [
     href: 'suika/',
     name: 'Tier-Suika',
     text: 'Tiere stapeln und verschmelzen bis zum Wal',
-    icon:
-      '<svg class="game-icon-svg" viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="3" width="42" height="42" rx="9" class="gi-bg"/><circle cx="24" cy="25" r="14" fill="#2c8ed4" stroke="#144c7c" stroke-width="2"/><path d="M11 28q6-4 13 0t13 0a13.5 13.5 0 0 1-26 0z" fill="#b4ebfc"/><circle cx="18" cy="23" r="1.8" fill="#ffffff"/><circle cx="30" cy="23" r="1.8" fill="#ffffff"/><circle cx="18" cy="23" r="1" fill="#144c7c"/><circle cx="30" cy="23" r="1" fill="#144c7c"/><path d="M21 27q3 2.5 6 0" fill="none" stroke="#144c7c" stroke-width="1.8" stroke-linecap="round"/><path d="M24 14q-2.5-4.5-5-3M24 14q2.5-4.5 5-3" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/></svg>',
+    art: '<canvas class="art art-suika"></canvas>',
     status(data) {
       const pills = [];
       const daily = data.suika.daily;
       if (daily?.day === state.today && daily.status === 'over') {
-        pills.push({ text: `Heute ✓ ${formatScore(daily.score)} Pkt.`, kind: 'win' });
+        pills.push({ text: `✓ ${formatScore(daily.score)} Pkt.`, kind: 'win' });
       } else if (daily?.day === state.today && daily.drops > 0) {
-        pills.push({ text: 'Heute läuft', kind: 'open' });
+        pills.push({ text: 'Angefangen', kind: 'open' });
       } else {
-        pills.push({ text: 'Heute offen', kind: 'open' });
+        pills.push({ text: 'Offen', kind: 'open' });
       }
       if (data.suika.stats.bestScore > 0) {
         pills.push({ text: `Rekord ${formatScore(data.suika.stats.bestScore)}`, kind: 'badge' });
@@ -158,9 +204,9 @@ const GAMES = [
 // Stand eines Rätselspiels mit Tagesrätsel (Abschnitt im Profil): gelöst mit Zeit, läuft oder offen mit Stufe.
 function puzzleStatus(data, section, progress, levelOf, levels) {
   const daily = data[section].daily;
-  if (daily?.day === state.today && daily.status === 'won') return [{ text: `Heute ✓ ${formatTime(daily.time)}`, kind: 'win' }];
-  if (daily?.day === state.today && progress(daily) >= 1000) return [{ text: 'Heute läuft', kind: 'open' }];
-  return [{ text: `Heute offen · ${levels[levelOf(state.today)].label.toLowerCase()}`, kind: 'open' }];
+  if (daily?.day === state.today && daily.status === 'won') return [{ text: `✓ ${formatTime(daily.time)}`, kind: 'win' }];
+  if (daily?.day === state.today && progress(daily) >= 1000) return [{ text: 'Angefangen', kind: 'open' }];
+  return [{ text: `Offen, ${levels[levelOf(state.today)].label.toLowerCase()}`, kind: 'open' }];
 }
 
 function earnedBadges(data) {
@@ -215,14 +261,15 @@ function renderProfiles() {
       button.dataset.id = profile.id;
       if (profile.id === lastId) {
         button.classList.add('is-last');
-        button.append(el('span', 'badge-last', 'Zuletzt gespielt'));
       }
       const avatar = el('span', 'avatar');
       avatar.setAttribute('aria-hidden', 'true');
       fillAvatar(avatar, profile.name);
       const meta = el('span', 'profile-card-meta');
       for (const part of profilePills(profile.data)) meta.append(el('span', `pill pill-${part.kind}`, part.text));
-      button.append(avatar, el('span', 'profile-card-name', profile.name), meta);
+      const name = el('span', 'profile-card-name', profile.name);
+      if (profile.id === lastId) name.append(el('small', 'badge-last', 'Zuletzt gespielt'));
+      button.append(avatar, name, meta);
       li.append(button);
       return li;
     }),
@@ -306,17 +353,25 @@ function showProfileScreen() {
 // ---------- Spielauswahl ----------
 
 // Die gemeinsame Serie: Es zählt, dass an einem Tag irgendein Tagesrätsel gelöst wurde.
-function renderStreak(data) {
+function renderToday(data) {
   const streak = currentDayStreak(data.dayStreak, state.today);
   const solved = solvedToday(data.dayStreak, state.today);
+  els.streakDays.textContent = streak;
+  els.streakLabel.textContent = streak === 1 ? 'Tag in Folge' : 'Tage in Folge';
+  els.todayGames.replaceChildren(
+    ...GAMES.map((game) => {
+      const done = game.doneToday(data);
+      const li = el('li', done ? 'is-done' : '');
+      li.dataset.game = game.id;
+      li.append(el('span', 'sr-only', `${game.name}: ${done ? 'erledigt' : 'offen'}`));
+      return li;
+    }),
+  );
   const done = GAMES.filter((game) => game.doneToday(data)).length;
-  els.streakCard.classList.toggle('is-solved', solved);
-  els.streakCard.classList.toggle('is-cold', streak === 0);
-  els.streakDays.textContent = streak === 1 ? '1 Tag in Folge' : `${streak} Tage in Folge`;
-  const record = data.dayStreak.max > streak ? ` · Rekord ${data.dayStreak.max}` : '';
-  if (solved) els.streakText.textContent = `Heute geschafft ✓ · ${done} von ${GAMES.length} Tagesrätseln gelöst${record}`;
-  else if (streak > 0) els.streakText.textContent = `Löse heute ein Tagesrätsel, um die Serie zu halten${record}`;
-  else els.streakText.textContent = `Löse ein Tagesrätsel, um eine Serie zu starten${record}`;
+  const record = data.dayStreak.max > streak ? ` Dein Rekord: ${data.dayStreak.max}.` : '';
+  if (solved) els.streakText.textContent = `Heute ${done} von ${GAMES.length} erledigt.${record}`;
+  else if (streak > 0) els.streakText.textContent = `Löse heute ein Tagesrätsel, dann geht die Serie weiter.${record}`;
+  else els.streakText.textContent = `Löse ein Tagesrätsel, um eine Serie zu starten.${record}`;
 }
 
 function renderGames() {
@@ -325,31 +380,225 @@ function renderGames() {
   els.switchProfile.querySelector('.profile-chip-name').textContent = profile.name;
   els.switchProfile.setAttribute('aria-label', `${profile.name} – Profil wechseln`);
   const badges = earnedBadges(profile.data);
-  els.gamesHello.textContent = badges > 0 ? `Hallo ${profile.name}! 🏅 ${badges} Abzeichen` : `Hallo ${profile.name}!`;
-  renderStreak(profile.data);
+  els.badges.textContent = badges > 0 ? `${badges} Abzeichen gesammelt. Welche, steht in jedem Spiel unter „Statistik“.` : '';
+  renderToday(profile.data);
 
   els.gameList.replaceChildren(
     ...GAMES.map((game) => {
       const li = el('li');
+      li.dataset.game = game.id;
       const link = el('a', 'game-card');
       link.href = game.href;
-      const icon = el('span', 'game-icon');
-      icon.setAttribute('aria-hidden', 'true');
-      icon.innerHTML = game.icon; // feste Zeichenketten aus GAMES, keine Nutzereingaben
-      const body = el('span', 'game-body');
+      const art = el('span', 'game-art');
+      art.setAttribute('aria-hidden', 'true');
+      art.innerHTML = game.art; // feste Zeichenketten aus GAMES, keine Nutzereingaben
       const status = el('span', 'game-status');
-      for (const part of game.status(profile.data)) status.append(el('span', `pill pill-${part.kind}`, part.text));
-      body.append(el('span', 'game-name', game.name), el('span', 'game-text', game.text), status);
-      const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      chevron.setAttribute('class', 'ico game-chevron');
-      chevron.setAttribute('viewBox', '0 0 24 24');
-      chevron.setAttribute('aria-hidden', 'true');
-      chevron.innerHTML = '<path d="M9 5l7 7-7 7"/>';
-      link.append(icon, body, chevron);
+      for (const part of game.status(profile.data)) status.append(el('span', `game-state is-${part.kind}`, part.text));
+      const body = el('span', 'game-body');
+      body.append(el('strong', 'game-name', game.name), el('span', 'game-text', game.text), status);
+      link.append(art, body);
       li.append(link);
       return li;
     }),
   );
+  const pile = els.gameList.querySelector('canvas');
+  if (pile) drawPile(pile);
+}
+
+// ---------- Duelle ----------
+
+const DUELS_SHOWN = 6;
+const seenKey = () => `wordle-de:duels-seen:${state.profile.id}`;
+
+function seenDuels() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(seenKey())) || []);
+  } catch {
+    return new Set();
+  }
+}
+
+function avatarOf(name) {
+  const avatar = el('span', 'avatar');
+  avatar.setAttribute('aria-hidden', 'true');
+  fillAvatar(avatar, name);
+  return avatar;
+}
+
+const others = () => state.profiles.filter((profile) => profile.id !== state.profile.id);
+
+// Eigenes Profil mit dem aktuellen Stand, alle anderen wie zuletzt geladen.
+const myDuels = () => duelsFor([state.profile, ...others()], state.profile.id);
+
+function openDuelItem(duel) {
+  const { name } = duel.opponent;
+  const li = el('li', 'duel-invite');
+  li.dataset.game = duel.game;
+  const text = el('span', 'duel-invite-text');
+  text.append(
+    el('strong', '', duel.incoming ? `${name} fordert dich heraus` : `Dein Duell gegen ${name}`),
+    el('span', '', duelTitle(duel)),
+    el('span', '', duel.theirs ? `Zu schlagen: ${resultText(duel.game, duel.theirs)}` : `${name} hat noch nicht gespielt`),
+  );
+  const play = el('a', 'button', 'Spielen');
+  play.href = `${duel.game}/?duell=${encodeURIComponent(duel.id)}`;
+  play.setAttribute('aria-label', `Duell gegen ${name} spielen: ${duelTitle(duel)}`);
+  const actions = el('span', 'duel-invite-actions');
+  actions.append(play);
+  if (duel.incoming) {
+    const decline = el('button', 'duel-decline', 'Ablehnen');
+    decline.type = 'button';
+    decline.setAttribute('aria-label', `Duell von ${name} ablehnen`);
+    decline.addEventListener('click', async () => {
+      declineDuel(state.profile.data, duel);
+      renderDuels();
+      await saveProfile(state.profile);
+    });
+    actions.append(decline);
+  }
+  li.append(avatarOf(name), text, actions);
+  return li;
+}
+
+const OUTCOME = { won: 'Gewonnen', lost: 'Verloren', draw: 'Unentschieden' };
+
+function duelRow(duel, all, isNew) {
+  const { name } = duel.opponent;
+  const li = el('li', `duel-row is-${duel.outcome || duel.state}`);
+  const text = el('span', 'duel-row-text');
+  let headline = `Warten auf ${name}`;
+  if (duel.state === 'declined') headline = `${name} hat abgelehnt`;
+  if (duel.outcome) headline = `${OUTCOME[duel.outcome]} gegen ${name}`;
+  const title = el('strong', '', headline);
+  if (isNew) title.append(' ', el('span', 'duel-new', 'Neu'));
+  text.append(title, el('span', '', duelTitle(duel)));
+  if (duel.outcome) text.append(el('span', '', `Du ${resultText(duel.game, duel.mine)}, ${name} ${resultText(duel.game, duel.theirs)}`));
+  else if (duel.mine) text.append(el('span', '', `Du: ${resultText(duel.game, duel.mine)}`));
+  li.append(avatarOf(name), text);
+  if (duel.outcome) {
+    const { won, lost } = scoreAgainst(all, duel.opponent.id);
+    const again = el('button', 'button button-secondary', 'Revanche');
+    again.type = 'button';
+    again.addEventListener('click', () => openDuelDialog({ to: duel.opponent.id, game: duel.game, level: duel.level }));
+    const side = el('span', 'duel-row-side');
+    const score = el('span', 'duel-score', `${won} : ${lost}`);
+    score.setAttribute('aria-label', `Stand gegen ${name}: ${won} zu ${lost}`);
+    side.append(score, again);
+    li.append(side);
+  }
+  return li;
+}
+
+function renderDuels() {
+  if (!state.profile) return;
+  const all = myDuels();
+  const open = all.filter((duel) => duel.state === 'open');
+  const rest = all.filter((duel) => duel.state !== 'open');
+  els.duelOpen.hidden = open.length === 0;
+  els.duelOpen.replaceChildren(...open.map(openDuelItem));
+  // „Neu“ sind Ergebnisse, die auf diesem Gerät noch nicht zu sehen waren. Sie stehen oben.
+  const seen = seenDuels();
+  const isNew = (duel) => Boolean(duel.outcome) && !seen.has(duel.id);
+  const sorted = [...rest].sort((a, b) => isNew(b) - isNew(a));
+  els.duelList.replaceChildren(...sorted.slice(0, DUELS_SHOWN).map((duel) => duelRow(duel, all, isNew(duel))));
+  try {
+    localStorage.setItem(seenKey(), JSON.stringify(rest.filter((duel) => duel.outcome).map((duel) => duel.id)));
+  } catch {
+    // Privater Modus o. Ä.
+  }
+  els.duelSection.hidden = false;
+  const rival = open[0]?.opponent.name || rest[0]?.opponent.name || others()[0]?.name;
+  els.duelPair.replaceChildren(avatarOf(state.profile.name), avatarOf(rival || '?'));
+}
+
+// Die Profile der anderen im Hintergrund laden, dann die Duelle zeigen.
+async function loadDuels() {
+  const { profile } = state;
+  if (state.profiles.length > 0) renderDuels();
+  try {
+    const profiles = await listProfiles();
+    if (state.profile !== profile) return;
+    state.profiles = profiles;
+  } catch {
+    // Offline: Duelle zeigen, soweit bekannt.
+  }
+  if (state.profile === profile) renderDuels();
+}
+
+function radio(name, value, checked) {
+  const input = el('input');
+  input.type = 'radio';
+  input.name = name;
+  input.value = value;
+  input.checked = checked;
+  input.required = true;
+  return input;
+}
+
+const RULE = {
+  wordle: 'Weniger Versuche gewinnen, bei Gleichstand die kürzere Zeit.',
+  suika: 'Beide bekommen dieselbe Tier-Reihenfolge. Mehr Punkte gewinnen.',
+};
+const TIME_RULE = `Die kürzere Zeit gewinnt. Jeder Fehler kostet ${PENALTY_MS / 1000} Sekunden.`;
+
+function syncDuelForm() {
+  const game = els.duelForm.elements.game.value;
+  els.duelLevels.hidden = !DUEL_GAMES[game]?.levels;
+  els.duelRule.textContent = RULE[game] || TIME_RULE;
+}
+
+function openDuelDialog({ to = null, game = null, level = null } = {}) {
+  const rivals = others();
+  if (rivals.length === 0) {
+    toast('Für ein Duell braucht ihr ein zweites Profil.', 2800);
+    return;
+  }
+  const last = myDuels()[0];
+  const rival = to || last?.opponent.id || rivals[0].id;
+  els.duelOpponents.replaceChildren(
+    ...rivals.map((profile, i) => {
+      const label = el('label');
+      const face = el('span');
+      face.append(avatarOf(profile.name), el('span', '', profile.name));
+      label.append(radio('to', profile.id, profile.id === rival || (i === 0 && !rivals.some((r) => r.id === rival))), face);
+      return label;
+    }),
+  );
+  const wanted = DUEL_GAMES[game] ? game : last?.game || 'sudoku';
+  els.duelGames.replaceChildren(
+    ...Object.entries(DUEL_GAMES).map(([key, { name }]) => {
+      const label = el('label');
+      label.dataset.game = key;
+      label.append(radio('game', key, key === wanted), el('span', '', name));
+      return label;
+    }),
+  );
+  if (level) els.duelForm.elements.level.value = level;
+  els.duelSubmit.disabled = false;
+  syncDuelForm();
+  openDialog(els.duelDialog);
+}
+
+async function submitDuel(event) {
+  event.preventDefault();
+  const { to, game, level } = els.duelForm.elements;
+  els.duelSubmit.disabled = true;
+  const id = challenge(state.profile.data, { game: game.value, level: DUEL_GAMES[game.value].levels ? level.value : '', to: to.value });
+  const result = await saveProfile(state.profile);
+  if (result.status === 'ok') {
+    window.location.href = `${game.value}/?duell=${id}`;
+    return;
+  }
+  els.duelSubmit.disabled = false;
+  toast(result.status === 'offline' ? 'Für ein Duell musst du online sein.' : 'Speichern hat nicht geklappt. Bitte nochmal versuchen.', 3000);
+}
+
+// Aus einem Spiel über „Jemanden herausfordern“ gekommen: Der Dialog ist schon passend ausgefüllt.
+function openRequestedDuel() {
+  const params = new URLSearchParams(location.search);
+  if (!params.has('herausfordern')) return;
+  history.replaceState(null, '', location.pathname);
+  openDuelDialog({ game: params.get('herausfordern'), level: params.get('stufe') });
 }
 
 function showGames(profile) {
@@ -357,6 +606,7 @@ function showGames(profile) {
   els.profileScreen.hidden = true;
   els.gamesScreen.hidden = false;
   renderGames();
+  return loadDuels();
 }
 
 async function selectProfile(id) {
@@ -439,6 +689,9 @@ function bindEvents() {
     if (state.profile) await flushPending(state.profile.id).catch(() => null);
     showProfileScreen();
   });
+  els.duelNew.addEventListener('click', () => openDuelDialog());
+  els.duelForm.addEventListener('change', syncDuelForm);
+  els.duelForm.addEventListener('submit', submitDuel);
   bindDialogs();
 
   // Zurück von einem Spiel (auch aus dem Zwischenspeicher des Browsers): Stand neu laden, damit „Heute ✓“ stimmt.
@@ -471,7 +724,7 @@ async function init() {
     try {
       const profile = await loadProfile(lastId);
       if (profile) {
-        showGames(profile);
+        showGames(profile).then(openRequestedDuel);
         return;
       }
     } catch {

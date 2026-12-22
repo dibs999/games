@@ -31,6 +31,20 @@ export function openDialog(dialog) {
   if (!dialog.open) dialog.showModal();
 }
 
+// Nach einem Tipp oder Mausklick den Fokus wieder lösen. Sonst bliebe beim Weiterspielen mit der Tastatur ein
+// Rahmen auf dem zuletzt geklickten Knopf stehen, und Enter würde ihn erneut auslösen. Läuft in der Capture-Phase,
+// damit sich ein Dialog den Knopf nicht noch merkt.
+export function releaseFocusAfterTap(root) {
+  root.addEventListener(
+    'click',
+    (event) => {
+      const button = event.target.closest('button');
+      if (button && event.detail > 0) button.blur();
+    },
+    true,
+  );
+}
+
 export function closeAllDialogs() {
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
 }

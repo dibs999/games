@@ -37,8 +37,8 @@ export function emptyCrosswordData() {
     daily: null, // das Tagesrätsel von heute
     games: {}, // pro Stufe das angefangene Rätsel
     stats: emptyStatsSet(),
-    flawless: 0, // mittlere oder schwere Rätsel ohne einen falschen Buchstaben
-    settings: { showErrors: true },
+    flawless: 0, // mittlere oder schwere Rätsel ganz ohne Fehler
+    settings: { showErrors: true, autoNext: true },
   };
 }
 
@@ -140,15 +140,32 @@ function withEntry(text, i, value) {
   return text.slice(0, i) + value + text.slice(i + 1);
 }
 
+// Die Wörter, zu denen ein Feld gehört.
+function wordsAt(game, i) {
+  const { words, cellWords } = puzzleOf(game);
+  return cellWords[i].filter((p) => p >= 0).map((p) => words[p]);
+}
+
 // Trägt einen Buchstaben ein. Ergebnis: false, wenn nichts passiert ist (schwarzes Feld, gleicher Buchstabe,
-// Spiel vorbei). Ein falscher Buchstabe zählt als Fehler; stimmt am Ende alles, ist das Rätsel gelöst.
+// Spiel vorbei). Geprüft wird erst ein volles Wort: Jeder Buchstabe, der dann falsch ist, zählt als ein Fehler.
+// Stimmt am Ende alles, ist das Rätsel gelöst.
 export function setLetter(game, i, letter) {
   const puzzle = puzzleOf(game);
   if (game.status !== 'playing' || puzzle.solution[i] === '.' || game.entries[i] === letter) return false;
+  const near = new Set(wordsAt(game, i).flatMap((word) => word.cells));
+  const before = new Set([...near].filter((j) => j !== i && isMarkedWrong(game, j)));
   game.entries = withEntry(game.entries, i, letter);
-  if (letter !== puzzle.solution[i]) game.mistakes += 1;
+  for (const j of near) if (!before.has(j) && isMarkedWrong(game, j)) game.mistakes += 1;
   if (game.entries === puzzle.solution) game.status = 'won';
   return true;
+}
+
+// Tipp: zeigt den richtigen Buchstaben. Das zählt wie ein Fehler.
+export function revealLetter(game, i) {
+  const right = puzzleOf(game).solution[i];
+  if (game.status !== 'playing' || right === '.' || game.entries[i] === right) return false;
+  game.mistakes += 1;
+  return setLetter(game, i, right);
 }
 
 export function clearCell(game, i) {
@@ -161,6 +178,20 @@ export function clearCell(game, i) {
 // Ein Feld ist falsch, wenn dort ein anderer Buchstabe als in der Lösung steht.
 export function isWrong(game, i) {
   return game.entries[i] !== '.' && game.entries[i] !== puzzleOf(game).solution[i];
+}
+
+export function wordFull(game, word) {
+  return word.cells.every((i) => game.entries[i] !== '.');
+}
+
+// Rot gezeigt wird ein falscher Buchstabe erst, wenn ein Wort voll ist, zu dem er gehört.
+export function isMarkedWrong(game, i) {
+  return isWrong(game, i) && wordsAt(game, i).some((word) => wordFull(game, word));
+}
+
+// Buchstaben fertiger Wörter stehen fest.
+export function isLocked(game, i) {
+  return game.entries[i] !== '.' && wordsAt(game, i).some((word) => wordDone(game, word));
 }
 
 // Ein Wort ist fertig, wenn alle seine Felder richtig gefüllt sind.
