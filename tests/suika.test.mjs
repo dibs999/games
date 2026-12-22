@@ -321,3 +321,12 @@ test('Abzeichen, Ranglisten und Teilen-Text', () => {
   assert.match(text, /2\.200 Punkte/);
   assert.match(text, /Nilpferd/);
 });
+
+test('Türme kippen: ein Pixel Versatz reicht, damit Würfe an derselben Stelle nicht nach wenigen Tieren enden', () => {
+  const world = createWorld();
+  for (let n = 0; n < 40 && world.status === 'playing'; n++) {
+    dropAnimal(world, dailyTierAt('2026-12-22', n), WORLD_WIDTH / 2 + (n % 2 ? 0.6 : -0.6));
+    for (let k = 0; k < 40; k++) stepWorld(world, 1 / 60);
+  }
+  assert.equal(world.status, 'playing');
+});

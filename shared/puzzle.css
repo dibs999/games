@@ -172,7 +172,8 @@
   }
 
   .split .game-header { grid-area: header; }
-  .split .mode-tabs { grid-area: tabs; margin: 0; }
+  .split .mode-tabs,
+  .split .duel-bar { grid-area: tabs; margin: 0; }
   .split .puzzle-info { grid-area: info; margin: 14px 4px 0; }
   .split .play-area { grid-area: main; padding: 0; }
   .split .controls { grid-area: controls; min-height: 0; }

@@ -5,6 +5,16 @@ import { $, el, fillAvatar, openDialog, createToaster, bindDialogs } from './sha
 import { berlinDayKey } from './shared/day.js';
 import { currentDayStreak, solvedToday } from './shared/streak.js';
 import { emptyProfileData } from './shared/profile.js';
+import {
+  DUEL_GAMES,
+  PENALTY_MS,
+  challenge,
+  declineDuel,
+  duelTitle,
+  duelsFor,
+  resultText,
+  scoreAgainst,
+} from './shared/duel.js';
 import { lastProfileId, loadProfile, rememberProfile } from './shared/session.js';
 import {
   isCloud,
@@ -12,6 +22,7 @@ import {
   createProfile,
   flushPending,
   cleanName,
+  saveProfile,
   setActiveProfile,
   listLocalOnlyProfiles,
   importLocalProfile,
@@ -48,6 +59,18 @@ const els = {
   streakText: $('streak-text'),
   gameList: $('game-list'),
   switchProfile: $('switch-profile'),
+  duelOpen: $('duel-open'),
+  duelSection: $('duel-section'),
+  duelNew: $('duel-new'),
+  duelPair: $('duel-pair'),
+  duelList: $('duel-list'),
+  duelDialog: $('duel-dialog'),
+  duelForm: $('duel-form'),
+  duelOpponents: $('duel-opponents'),
+  duelGames: $('duel-games'),
+  duelLevels: $('duel-levels'),
+  duelRule: $('duel-rule'),
+  duelSubmit: $('duel-submit'),
 };
 
 const state = {
@@ -382,11 +405,208 @@ function renderGames() {
   if (pile) drawPile(pile);
 }
 
+// ---------- Duelle ----------
+
+const DUELS_SHOWN = 6;
+const seenKey = () => `wordle-de:duels-seen:${state.profile.id}`;
+
+function seenDuels() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(seenKey())) || []);
+  } catch {
+    return new Set();
+  }
+}
+
+function avatarOf(name) {
+  const avatar = el('span', 'avatar');
+  avatar.setAttribute('aria-hidden', 'true');
+  fillAvatar(avatar, name);
+  return avatar;
+}
+
+const others = () => state.profiles.filter((profile) => profile.id !== state.profile.id);
+
+// Eigenes Profil mit dem aktuellen Stand, alle anderen wie zuletzt geladen.
+const myDuels = () => duelsFor([state.profile, ...others()], state.profile.id);
+
+function openDuelItem(duel) {
+  const { name } = duel.opponent;
+  const li = el('li', 'duel-invite');
+  li.dataset.game = duel.game;
+  const text = el('span', 'duel-invite-text');
+  text.append(
+    el('strong', '', duel.incoming ? `${name} fordert dich heraus` : `Dein Duell gegen ${name}`),
+    el('span', '', duelTitle(duel)),
+    el('span', '', duel.theirs ? `Zu schlagen: ${resultText(duel.game, duel.theirs)}` : `${name} hat noch nicht gespielt`),
+  );
+  const play = el('a', 'button', 'Spielen');
+  play.href = `${duel.game}/?duell=${encodeURIComponent(duel.id)}`;
+  play.setAttribute('aria-label', `Duell gegen ${name} spielen: ${duelTitle(duel)}`);
+  const actions = el('span', 'duel-invite-actions');
+  actions.append(play);
+  if (duel.incoming) {
+    const decline = el('button', 'duel-decline', 'Ablehnen');
+    decline.type = 'button';
+    decline.setAttribute('aria-label', `Duell von ${name} ablehnen`);
+    decline.addEventListener('click', async () => {
+      declineDuel(state.profile.data, duel);
+      renderDuels();
+      await saveProfile(state.profile);
+    });
+    actions.append(decline);
+  }
+  li.append(avatarOf(name), text, actions);
+  return li;
+}
+
+const OUTCOME = { won: 'Gewonnen', lost: 'Verloren', draw: 'Unentschieden' };
+
+function duelRow(duel, all, isNew) {
+  const { name } = duel.opponent;
+  const li = el('li', `duel-row is-${duel.outcome || duel.state}`);
+  const text = el('span', 'duel-row-text');
+  let headline = `Warten auf ${name}`;
+  if (duel.state === 'declined') headline = `${name} hat abgelehnt`;
+  if (duel.outcome) headline = `${OUTCOME[duel.outcome]} gegen ${name}`;
+  const title = el('strong', '', headline);
+  if (isNew) title.append(' ', el('span', 'duel-new', 'Neu'));
+  text.append(title, el('span', '', duelTitle(duel)));
+  if (duel.outcome) text.append(el('span', '', `Du ${resultText(duel.game, duel.mine)}, ${name} ${resultText(duel.game, duel.theirs)}`));
+  else if (duel.mine) text.append(el('span', '', `Du: ${resultText(duel.game, duel.mine)}`));
+  li.append(avatarOf(name), text);
+  if (duel.outcome) {
+    const { won, lost } = scoreAgainst(all, duel.opponent.id);
+    const again = el('button', 'button button-secondary', 'Revanche');
+    again.type = 'button';
+    again.addEventListener('click', () => openDuelDialog({ to: duel.opponent.id, game: duel.game, level: duel.level }));
+    const side = el('span', 'duel-row-side');
+    const score = el('span', 'duel-score', `${won} : ${lost}`);
+    score.setAttribute('aria-label', `Stand gegen ${name}: ${won} zu ${lost}`);
+    side.append(score, again);
+    li.append(side);
+  }
+  return li;
+}
+
+function renderDuels() {
+  if (!state.profile) return;
+  const all = myDuels();
+  const open = all.filter((duel) => duel.state === 'open');
+  const rest = all.filter((duel) => duel.state !== 'open');
+  els.duelOpen.hidden = open.length === 0;
+  els.duelOpen.replaceChildren(...open.map(openDuelItem));
+  // „Neu“ sind Ergebnisse, die auf diesem Gerät noch nicht zu sehen waren. Sie stehen oben.
+  const seen = seenDuels();
+  const isNew = (duel) => Boolean(duel.outcome) && !seen.has(duel.id);
+  const sorted = [...rest].sort((a, b) => isNew(b) - isNew(a));
+  els.duelList.replaceChildren(...sorted.slice(0, DUELS_SHOWN).map((duel) => duelRow(duel, all, isNew(duel))));
+  try {
+    localStorage.setItem(seenKey(), JSON.stringify(rest.filter((duel) => duel.outcome).map((duel) => duel.id)));
+  } catch {
+    // Privater Modus o. Ä.
+  }
+  els.duelSection.hidden = false;
+  const rival = open[0]?.opponent.name || rest[0]?.opponent.name || others()[0]?.name;
+  els.duelPair.replaceChildren(avatarOf(state.profile.name), avatarOf(rival || '?'));
+}
+
+// Die Profile der anderen im Hintergrund laden, dann die Duelle zeigen.
+async function loadDuels() {
+  const { profile } = state;
+  if (state.profiles.length > 0) renderDuels();
+  try {
+    const profiles = await listProfiles();
+    if (state.profile !== profile) return;
+    state.profiles = profiles;
+  } catch {
+    // Offline: Duelle zeigen, soweit bekannt.
+  }
+  if (state.profile === profile) renderDuels();
+}
+
+function radio(name, value, checked) {
+  const input = el('input');
+  input.type = 'radio';
+  input.name = name;
+  input.value = value;
+  input.checked = checked;
+  input.required = true;
+  return input;
+}
+
+const RULE = {
+  wordle: 'Weniger Versuche gewinnen, bei Gleichstand die kürzere Zeit.',
+  suika: 'Beide bekommen dieselbe Tier-Reihenfolge. Mehr Punkte gewinnen.',
+};
+const TIME_RULE = `Die kürzere Zeit gewinnt. Jeder Fehler kostet ${PENALTY_MS / 1000} Sekunden.`;
+
+function syncDuelForm() {
+  const game = els.duelForm.elements.game.value;
+  els.duelLevels.hidden = !DUEL_GAMES[game]?.levels;
+  els.duelRule.textContent = RULE[game] || TIME_RULE;
+}
+
+function openDuelDialog({ to = null, game = null, level = null } = {}) {
+  const rivals = others();
+  if (rivals.length === 0) {
+    toast('Für ein Duell braucht ihr ein zweites Profil.', 2800);
+    return;
+  }
+  const last = myDuels()[0];
+  const rival = to || last?.opponent.id || rivals[0].id;
+  els.duelOpponents.replaceChildren(
+    ...rivals.map((profile, i) => {
+      const label = el('label');
+      const face = el('span');
+      face.append(avatarOf(profile.name), el('span', '', profile.name));
+      label.append(radio('to', profile.id, profile.id === rival || (i === 0 && !rivals.some((r) => r.id === rival))), face);
+      return label;
+    }),
+  );
+  const wanted = DUEL_GAMES[game] ? game : last?.game || 'sudoku';
+  els.duelGames.replaceChildren(
+    ...Object.entries(DUEL_GAMES).map(([key, { name }]) => {
+      const label = el('label');
+      label.dataset.game = key;
+      label.append(radio('game', key, key === wanted), el('span', '', name));
+      return label;
+    }),
+  );
+  if (level) els.duelForm.elements.level.value = level;
+  els.duelSubmit.disabled = false;
+  syncDuelForm();
+  openDialog(els.duelDialog);
+}
+
+async function submitDuel(event) {
+  event.preventDefault();
+  const { to, game, level } = els.duelForm.elements;
+  els.duelSubmit.disabled = true;
+  const id = challenge(state.profile.data, { game: game.value, level: DUEL_GAMES[game.value].levels ? level.value : '', to: to.value });
+  const result = await saveProfile(state.profile);
+  if (result.status === 'ok') {
+    window.location.href = `${game.value}/?duell=${id}`;
+    return;
+  }
+  els.duelSubmit.disabled = false;
+  toast(result.status === 'offline' ? 'Für ein Duell musst du online sein.' : 'Speichern hat nicht geklappt. Bitte nochmal versuchen.', 3000);
+}
+
+// Aus einem Spiel über „Jemanden herausfordern“ gekommen: Der Dialog ist schon passend ausgefüllt.
+function openRequestedDuel() {
+  const params = new URLSearchParams(location.search);
+  if (!params.has('herausfordern')) return;
+  history.replaceState(null, '', location.pathname);
+  openDuelDialog({ game: params.get('herausfordern'), level: params.get('stufe') });
+}
+
 function showGames(profile) {
   state.profile = profile;
   els.profileScreen.hidden = true;
   els.gamesScreen.hidden = false;
   renderGames();
+  return loadDuels();
 }
 
 async function selectProfile(id) {
@@ -469,6 +689,9 @@ function bindEvents() {
     if (state.profile) await flushPending(state.profile.id).catch(() => null);
     showProfileScreen();
   });
+  els.duelNew.addEventListener('click', () => openDuelDialog());
+  els.duelForm.addEventListener('change', syncDuelForm);
+  els.duelForm.addEventListener('submit', submitDuel);
   bindDialogs();
 
   // Zurück von einem Spiel (auch aus dem Zwischenspeicher des Browsers): Stand neu laden, damit „Heute ✓“ stimmt.
@@ -501,7 +724,7 @@ async function init() {
     try {
       const profile = await loadProfile(lastId);
       if (profile) {
-        showGames(profile);
+        showGames(profile).then(openRequestedDuel);
         return;
       }
     } catch {

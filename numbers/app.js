@@ -42,7 +42,7 @@ const shell = createPuzzleShell({
       </ul>
       <p>Für Erfolge gibt es Abzeichen in Bronze, Silber und Gold (unter „Statistik“ → „Abzeichen“). In der Rangliste vergleicht ihr euch.</p>`,
   makeDaily: (day) => ({ ...newGame(dailyTask(day), day), day }),
-  makeLevel: (level) => newGame(generateTask(level), randomGameId()),
+  makeLevel: (level, random, id = randomGameId()) => newGame(generateTask(level, random), id),
   progress: gameProgress,
   achievements: numbersAchievements,
   unlock: unlockNumbersAchievements,
@@ -155,7 +155,7 @@ function render() {
   ui.undo.disabled = !playing || game.steps.length === 0;
   ui.reset.disabled = !playing || game.steps.length === 0;
   // Nach dem Spiel führt der rechte Knopf weiter, davor gibt man damit auf.
-  ui.giveUp.textContent = playing ? (armedAt && Date.now() - armedAt < GIVE_UP_WINDOW ? 'Wirklich?' : 'Aufgeben') : game.status === 'won' && shell.state.mode === 'daily' ? 'Mehr Rätsel' : 'Neue Aufgabe';
+  ui.giveUp.textContent = playing ? (armedAt && Date.now() - armedAt < GIVE_UP_WINDOW ? 'Wirklich?' : 'Aufgeben') : shell.state.duel ? 'Zur Startseite' : game.status === 'won' && shell.state.mode === 'daily' ? 'Mehr Rätsel' : 'Neue Aufgabe';
   ui.giveUp.classList.toggle('is-go', !playing);
   ui.giveUp.classList.toggle('is-armed', playing && armedAt > 0 && Date.now() - armedAt < GIVE_UP_WINDOW);
 }
@@ -264,6 +264,7 @@ function onGiveUp() {
   op = null;
   giveUp(game);
   shell.lose(game);
+  if (shell.state.duel) setTimeout(() => shell.showStats(), 1600);
 }
 
 ui.tiles.addEventListener('click', (event) => {

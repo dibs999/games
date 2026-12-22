@@ -477,6 +477,7 @@
   .game-title { flex-direction: row; align-items: center; gap: 12px; }
   .mode-tabs { grid-area: tabs; margin: 0; padding: 3px; }
   .mode-tab { min-width: 0; min-height: 32px; padding-inline: 4px; font-size: 13.5px; }
+  .duel-bar { grid-area: tabs; margin: 0; }
   .variant-bar { grid-area: variants; padding: 6px 0 0; }
   .blitz-stat strong { font-size: 20px; }
   .blitz-skip { min-height: 38px; }

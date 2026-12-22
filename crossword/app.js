@@ -46,6 +46,7 @@ import {
 import { playTap, playPlace, playUnitDone, playInvalid, playWin } from '../shared/sound.js';
 import { $, el, wait, fillAvatar, openDialog, createToaster, clearToasts, bindDialogs, releaseFocusAfterTap, shareResult } from '../shared/ui.js';
 import { initSettings } from '../shared/settings.js';
+import { loadDuel, showDuelBar, showDuelResult, addChallengeButton } from '../shared/duel-ui.js';
 import { loadProfile, lastProfileId } from '../shared/session.js';
 import { renderBadgePanel, showStatsTab, renderRankingRows, statBox } from '../shared/puzzle-ui.js';
 import {
@@ -109,7 +110,8 @@ const state = {
   profile: null,
   profiles: [], // alle Profile, nur für die Rangliste
   today: berlinDayKey(),
-  mode: 'daily', // 'daily' | 'easy' | 'medium' | 'hard'
+  mode: 'daily', // 'daily' | 'easy' | 'medium' | 'hard' | 'duel'
+  duel: null, // laufendes Duell (siehe duel-ui.js)
   cursor: null, // Markierung, siehe cursor.js
   lastTap: null, // zuletzt angetipptes Feld (nochmal antippen dreht die Richtung)
   lastTypedAt: 0,
@@ -138,12 +140,14 @@ const crossword = () => state.profile.data.crossword;
 
 function currentGame() {
   const data = crossword();
+  if (state.mode === 'duel') return state.duel.play;
   return state.mode === 'daily' ? data.daily : data.games[state.mode];
 }
 
 const currentPuzzle = () => puzzleOf(currentGame());
 
 function modeTitle(mode) {
+  if (mode === 'duel') return `Duell gegen ${state.duel.opponent.name}`;
   return mode === 'daily' ? 'Tagesrätsel' : LEVEL_NAME[mode];
 }
 
@@ -170,6 +174,7 @@ async function persist() {
   const profile = state.profile;
   if (!profile) return;
   state.revision += 1;
+  state.duel?.save();
   const result = await saveProfile(profile);
   if (result.status === 'offline') {
     toast('Offline – wird gespeichert, sobald du wieder online bist', 2500);
@@ -227,7 +232,7 @@ async function loadProfileList() {
   }
 }
 
-function startWithProfile(profile) {
+function startWithProfile(profile, duel = null) {
   state.profile = profile;
   state.today = berlinDayKey();
   state.unseenBadges.clear();
@@ -248,8 +253,14 @@ function startWithProfile(profile) {
   if (data.daily.status === 'won') {
     mode = DIFFICULTY_KEYS.find((key) => data.games[key] && gameProgress(data.games[key]) >= 1000) || 'medium';
   }
+  if (duel?.play) {
+    state.duel = duel;
+    mode = 'duel';
+    showDuelBar(els.gameScreen, duel);
+  }
   setMode(mode);
-  if (mode !== 'daily') toast('Tagesrätsel heute schon gelöst ✓', 2200);
+  if (duel?.error) toast(duel.error, 3500);
+  else if (mode !== 'daily' && !state.duel) toast('Tagesrätsel heute schon gelöst ✓', 2200);
   state.clockTimer = setInterval(tickClock, 250);
 }
 
@@ -267,7 +278,7 @@ async function loadAndStart() {
       goToHub({ switchProfile: true });
       return;
     }
-    startWithProfile(profile);
+    startWithProfile(profile, await loadDuel(profile, 'crossword', (level, random, id) => newGame(generatePuzzle(level, random), id)));
   } catch (error) {
     els.loadStatus.textContent = error.message || 'Profil konnte nicht geladen werden.';
     const retry = el('button', 'button button-secondary', 'Erneut versuchen');
@@ -289,7 +300,7 @@ async function setMode(mode) {
   state.lastTap = null;
   clearToasts();
   if (mode === 'daily') ensureDaily();
-  else if (!crossword().games[mode] || crossword().games[mode].status === 'won') {
+  else if (mode !== 'duel' && (!crossword().games[mode] || crossword().games[mode].status === 'won')) {
     // Das Erzeugen dauert einen Moment: erst „Rätsel wird erstellt …“ zeigen.
     state.creating = true;
     renderAll();
@@ -608,6 +619,7 @@ async function onWin(game) {
   if (game.day) state.profile.data.dayStreak = recordDailyWin(state.profile.data.dayStreak, game.day);
   const unlocked = unlockCrosswordAchievements(state.profile.data);
   for (const badge of unlocked) state.unseenBadges.add(badge.id);
+  state.duel?.finish({ ok: true, ms: Math.round(game.time), m: game.mistakes });
   persist();
   renderAll();
   const profile = state.profile;
@@ -720,7 +732,7 @@ function showStats({ result = null, tab = 'stats' } = {}) {
       statBox(formatTime(daily.bestMs), 'Bestzeit'),
     );
   } else {
-    const stats = data.stats[state.mode];
+    const stats = data.stats[game.difficulty];
     numbers.classList.add('is-three');
     numbers.replaceChildren(
       statBox(stats.won, 'Gelöst'),
@@ -741,6 +753,7 @@ function showStats({ result = null, tab = 'stats' } = {}) {
   );
 
   $('result-section').hidden = !finished;
+  if (finished && state.duel) showDuelResult(state.duel);
   $('countdown').hidden = !(finished && state.mode === 'daily');
   stopCountdown();
   if (finished) {
@@ -748,7 +761,7 @@ function showStats({ result = null, tab = 'stats' } = {}) {
     $('result-title').textContent = 'Gelöst!';
     $('result-summary').textContent = `${modeTitle(state.mode)} · ${formatTime(won.time)} · ${won.mistakes === 0 ? 'ohne Fehler' : `${won.mistakes} Fehler`}`;
     $('result-best').hidden = !isBest;
-    $('next-label').textContent = state.mode === 'daily' ? 'Mehr Rätsel' : 'Neues Rätsel';
+    $('next-label').textContent = state.duel ? 'Zur Startseite' : state.mode === 'daily' ? 'Mehr Rätsel' : 'Neues Rätsel';
     if (state.mode === 'daily') {
       updateCountdown();
       state.countdownTimer = setInterval(updateCountdown, 1000);
@@ -761,6 +774,10 @@ function showStats({ result = null, tab = 'stats' } = {}) {
 
 function nextRound() {
   if (state.busy) return;
+  if (state.duel) {
+    goToHub();
+    return;
+  }
   els.statsDialog.close();
   // Nach dem Tagesrätsel geht es mit einem freien Rätsel derselben Stufe weiter.
   if (state.mode === 'daily') setMode(currentGame().difficulty);
@@ -850,7 +867,7 @@ function renderRanking() {
 
 function openRanking(board = state.rankingBoard) {
   state.rankingBoard = RANKING_CAPTION[board] ? board : 'daily';
-  if (state.mode !== 'daily' && state.rankingBoard === 'times') state.rankingLevel = state.mode;
+  if (state.mode !== 'daily' && state.rankingBoard === 'times') state.rankingLevel = currentGame().difficulty;
   renderRanking();
   openDialog(els.rankingDialog);
   // Im Hintergrund auffrischen, damit auch Ergebnisse von anderen Geräten erscheinen.
@@ -879,7 +896,7 @@ function checkNewDay() {
 // Übernimmt einen Stand vom Server (oder aus einem Konflikt) und zeichnet neu.
 function applyProfileUpdate(beforeId) {
   ensureDaily();
-  if (state.mode !== 'daily' && !crossword().games[state.mode]) ensureLevel(state.mode);
+  if (LEVEL_NAME[state.mode] && !crossword().games[state.mode]) ensureLevel(state.mode);
   // Ein anderes Rätsel als vorher: Markierung neu setzen.
   if (currentGame().id !== beforeId || !state.cursor) selectStart();
   if (state.busy) return;
@@ -949,6 +966,7 @@ function bindEvents() {
   });
   initBadgePopup();
   bindDialogs();
+  addChallengeButton('crossword', () => state.profile && currentGame().difficulty);
   releaseFocusAfterTap(els.gameScreen);
 
   els.switchProfile.addEventListener('click', async () => {

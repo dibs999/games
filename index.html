@@ -17,9 +17,10 @@
   <script type="module" src="hub.js"></script>
 </head>
 <body>
+  <div id="profile-toasts" class="toasts profile-toasts" role="status" aria-live="polite"></div>
+
   <!-- Profilauswahl -->
   <main id="profile-screen" class="screen" aria-labelledby="profile-title">
-    <div id="profile-toasts" class="toasts profile-toasts" role="status" aria-live="polite"></div>
     <div class="poster" role="img" aria-label="Games"><span>G</span><span>A</span><span>M</span><span>E</span><span>S</span></div>
     <div class="profile-body">
     <h1 id="profile-title" class="profile-question">Wer spielt?</h1>
@@ -59,9 +60,41 @@
         <p id="streak-text" class="today-text"></p>
       </div>
     </section>
+    <!-- Offene Duelle: von anderen herausgefordert oder selbst noch nicht gespielt -->
+    <ul id="duel-open" class="duel-open" aria-label="Offene Duelle" hidden></ul>
     <ul id="game-list" class="game-list" aria-label="Spiele"></ul>
+    <section id="duel-section" class="duel-section" aria-labelledby="duel-title" hidden>
+      <button id="duel-new" class="duel-tile" type="button">
+        <span id="duel-pair" class="duel-pair" aria-hidden="true"></span>
+        <span class="duel-tile-body">
+          <strong id="duel-title" class="game-name">Duell</strong>
+          <span>Ihr bekommt beide dasselbe Rätsel. Wer ist besser?</span>
+        </span>
+      </button>
+      <ul id="duel-list" class="duel-list" aria-label="Letzte Duelle"></ul>
+    </section>
     <p id="games-badges" class="games-badges"></p>
   </main>
+
+  <!-- Neues Duell -->
+  <dialog id="duel-dialog" class="dialog" aria-labelledby="duel-dialog-title">
+    <div class="toasts dialog-toasts" role="status" aria-live="polite"></div>
+    <form id="duel-form" method="dialog" class="dialog-body">
+      <button class="dialog-close" type="button" data-close aria-label="Schließen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <h2 id="duel-dialog-title">Neues Duell</h2>
+      <fieldset class="choice"><legend>Gegen wen?</legend><div id="duel-opponents" class="choice-people"></div></fieldset>
+      <fieldset class="choice"><legend>Welches Spiel?</legend><div id="duel-games" class="choice-games"></div></fieldset>
+      <fieldset id="duel-levels" class="choice"><legend>Wie schwer?</legend>
+        <div class="choice-levels">
+          <label><input type="radio" name="level" value="easy"><span>Leicht</span></label>
+          <label><input type="radio" name="level" value="medium" checked><span>Mittel</span></label>
+          <label><input type="radio" name="level" value="hard"><span>Schwer</span></label>
+        </div>
+      </fieldset>
+      <p id="duel-rule" class="duel-rule"></p>
+      <button id="duel-submit" class="button" type="submit">Herausfordern und spielen</button>
+    </form>
+  </dialog>
 
   <!-- Neues Profil -->
   <dialog id="new-profile-dialog" class="dialog" aria-labelledby="new-profile-title">

@@ -65,6 +65,7 @@ import { recordDailyWin } from '../shared/streak.js';
 import { $, el, fillAvatar, openDialog, createToaster, clearToasts, bindDialogs, releaseFocusAfterTap } from '../shared/ui.js';
 import { initSettings, readSetting, writeSetting } from '../shared/settings.js';
 import { bindKeys } from '../shared/keys.js';
+import { loadDuel, showDuelBar, showDuelResult, addChallengeButton } from '../shared/duel-ui.js';
 import { loadProfile, lastProfileId } from '../shared/session.js';
 import {
   TIER_LABEL,
@@ -120,7 +121,8 @@ const els = {
 const state = {
   profiles: [],
   profile: null,
-  mode: 'daily', // 'daily' | 'endless' | 'extreme' | 'blitz'
+  mode: 'daily', // 'daily' | 'endless' | 'extreme' | 'blitz' | 'duel'
+  duel: null, // laufendes Duell (siehe duel-ui.js)
   today: berlinDayKey(),
   current: [],
   busy: false, // Wort wird gerade aufgedeckt
@@ -173,7 +175,7 @@ async function loadProfileList() {
   }
 }
 
-function startWithProfile(profile) {
+function startWithProfile(profile, duel = null) {
   state.profile = profile;
   state.today = berlinDayKey();
   ensureGames();
@@ -188,8 +190,15 @@ function startWithProfile(profile) {
   els.switchProfile.querySelector('.profile-chip-name').textContent = profile.name;
   els.switchProfile.setAttribute('aria-label', `${profile.name} – Profil wechseln`);
   document.title = `Wordle Deutsch – ${profile.name}`;
+  if (duel?.play) {
+    state.duel = duel;
+    showDuelBar(els.gameScreen, duel);
+    setMode('duel');
+    return;
+  }
   setMode(dailyDone ? 'endless' : 'daily');
-  if (dailyDone) toast('Tagesrätsel heute schon gespielt ✓', 2200);
+  if (duel?.error) toast(duel.error, 3500);
+  else if (dailyDone) toast('Tagesrätsel heute schon gespielt ✓', 2200);
 }
 
 // Lädt das gemerkte Profil; ohne Profil geht es zurück zur Startseite.
@@ -207,7 +216,8 @@ async function loadAndStart() {
       goToHub({ switchProfile: true });
       return;
     }
-    startWithProfile(profile);
+    const newWord = (level, random) => ({ answer: randomAnswer(SOLUTIONS, null, random), guesses: [], status: 'playing' });
+    startWithProfile(profile, await loadDuel(profile, 'wordle', newWord));
   } catch (error) {
     els.loadStatus.textContent = error.message || 'Profil konnte nicht geladen werden.';
     const retry = el('button', 'button button-secondary', 'Erneut versuchen');
@@ -223,6 +233,7 @@ async function persist() {
   const profile = state.profile;
   if (!profile) return;
   state.localRevision += 1;
+  state.duel?.save();
   const result = await saveProfile(profile);
   if (result.status === 'offline') {
     toast('Offline – wird gespeichert, sobald du wieder online bist', 2500);
@@ -263,6 +274,7 @@ function currentGame() {
   const data = state.profile.data;
   // Das Blitz-Wort wird nicht gespeichert, es gehört nur zum laufenden Durchgang.
   if (state.mode === 'blitz') return state.blitzRound;
+  if (state.mode === 'duel') return state.duel.play;
   if (state.mode === 'daily') return data.daily;
   if (state.mode === 'endless') return data.endless;
   return data.extreme[extremeVariant()];
@@ -274,6 +286,7 @@ function maxGuesses() {
 
 function currentStats() {
   const data = state.profile.data;
+  if (state.mode === 'duel') return data.stats.endless;
   return state.mode === 'extreme' ? data.extremeStats[extremeVariant()] : data.stats[state.mode];
 }
 
@@ -286,6 +299,7 @@ function rowFeedback(game, row) {
 function gameIdentity(data = state.profile?.data) {
   if (!data) return '';
   if (state.mode === 'blitz') return `blitz:${state.blitzRound?.guesses.length ?? 0}:${state.blitzRound?.status ?? ''}`;
+  if (state.mode === 'duel') return `duel:${state.duel.id}`;
   const game =
     state.mode === 'daily' ? data.daily : state.mode === 'endless' ? data.endless : data.extreme?.[data.settings?.extremeVariant];
   if (!game) return state.mode;
@@ -687,7 +701,7 @@ async function submitGuess() {
     if (state.mode === 'daily') {
       stats.daily = recordDailyResult(stats.daily, game.day, won, game.guesses.length);
       if (won) state.profile.data.dayStreak = recordDailyWin(state.profile.data.dayStreak, game.day);
-    } else if (state.mode === 'endless') {
+    } else if (state.mode === 'endless' || state.mode === 'duel') {
       stats.endless = recordEndlessResult(stats.endless, won, game.guesses.length);
     } else {
       const { extremeStats } = state.profile.data;
@@ -696,6 +710,7 @@ async function submitGuess() {
     }
     if (won) recordWinTime(state.profile.data, durationMs(game));
     unlocked = collectAchievements();
+    state.duel?.finish({ ok: won, g: game.guesses.length, ms: durationMs(game) ?? 0 });
   }
 
   const profile = state.profile;
@@ -755,6 +770,7 @@ function scheduleStats(profile, mode, game, delay, unlocked = []) {
 function modeLabel(mode, variant, day = null) {
   if (mode === 'daily') return day ? `Tagesrätsel #${puzzleNumber(day)}` : 'Tagesrätsel';
   if (mode === 'endless') return 'Endlos';
+  if (mode === 'duel') return `Duell gegen ${state.duel.opponent.name}`;
   return `${EXTREME_VARIANTS[variant].emoji} ${EXTREME_VARIANTS[variant].label}`;
 }
 
@@ -771,7 +787,7 @@ function shareText() {
     const { maxGuesses: max } = EXTREME_VARIANTS[variant];
     return `Wordle Deutsch Extrem ${modeLabel(mode, variant)} ${score}/${max}\n\n${extremeShareGrid(game)}\n\n${url}`;
   }
-  const title = mode === 'daily' ? `Wordle Deutsch #${puzzleNumber(game.day)}` : 'Wordle Deutsch (Endlos)';
+  const title = mode === 'daily' ? `Wordle Deutsch #${puzzleNumber(game.day)}` : `Wordle Deutsch (${mode === 'duel' ? 'Duell' : 'Endlos'})`;
   return `${title} ${score}/6\n\n${shareGrid(game.guesses, game.answer)}\n\n${url}`;
 }
 
@@ -868,6 +884,7 @@ function showStats({ fromGameEnd = false, tab = 'stats' } = {}) {
   );
 
   $('result-section').hidden = !finished;
+  if (finished && state.duel) showDuelResult(state.duel);
   $('countdown').hidden = !(finished && mode === 'daily');
   stopCountdown();
   if (finished) {
@@ -891,7 +908,7 @@ function showStats({ fromGameEnd = false, tab = 'stats' } = {}) {
     } else {
       $('result-word').replaceChildren('Das Wort war: ', word);
     }
-    $('next-label').textContent = mode === 'daily' ? 'Endlos spielen' : 'Nächstes Wort';
+    $('next-label').textContent = state.duel ? 'Zur Startseite' : mode === 'daily' ? 'Endlos spielen' : 'Nächstes Wort';
     if (mode === 'daily') {
       updateCountdown();
       state.countdownTimer = setInterval(updateCountdown, 1000);
@@ -1370,6 +1387,10 @@ function openRankingFromStats() {
 
 function nextRound() {
   if (state.busy || !state.profile) return;
+  if (state.duel) {
+    goToHub();
+    return;
+  }
   if (els.statsDialog.open) els.statsDialog.close();
   if (state.mode === 'blitz') {
     startBlitzCountdown();
@@ -1516,6 +1537,7 @@ function bindEvents() {
   }
 
   bindDialogs();
+  addChallengeButton('wordle');
   els.statsDialog.addEventListener('close', stopCountdown);
 
   $('share-button').addEventListener('click', share);

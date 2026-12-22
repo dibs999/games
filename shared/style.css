@@ -151,6 +151,16 @@
 
 :root[data-contrast="high"][data-theme="dark"] { --page: #000000; }
 
+/* Ohne farbigen Grund brauchen die Flächen einen Umriss. */
+:root[data-contrast="high"] :is(.key, .num-key, .nz-tile, .nz-op, .mode-tabs, .blitz-start-card),
+:root[data-contrast="high"] .tile:not([data-state]) {
+  box-shadow: inset 0 0 0 2px var(--fg);
+}
+
+:root[data-contrast="high"] .suika-stage {
+  box-shadow: 0 0 0 2px var(--fg);
+}
+
 /* ---------- Grundlagen ---------- */
 
 *,
@@ -704,6 +714,31 @@ h3 {
   margin-left: 1px;
 }
 
+/* Im Duell ersetzt diese Leiste die Reiter. */
+.duel-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  margin: 0 12px;
+  padding: 6px 12px 6px 6px;
+  border-radius: 15px;
+  background: var(--strong);
+  color: var(--on-strong);
+}
+
+.duel-bar-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.duel-bar-text strong {
+  font-size: 16px;
+}
+
 /* ---------- Meldungen ---------- */
 
 .toasts {
@@ -1101,6 +1136,27 @@ h3 {
   font-size: 25px;
 }
 
+/* Duell: Überschrift und beide Ergebnisse. */
+.dialog .duel-result h3 {
+  margin: 16px 0 6px;
+  font-weight: 800;
+  font-size: 21px;
+}
+
+.duel-result ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.duel-result li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1.5px solid color-mix(in srgb, var(--ink) 25%, transparent);
+}
+
 .result-actions {
   display: grid;
   grid-template-columns: 1fr 1.4fr;
@@ -1250,6 +1306,10 @@ h3 {
 .stats-ranking {
   width: 100%;
   margin-top: 18px;
+}
+
+.stats-ranking + .stats-ranking {
+  margin-top: 8px;
 }
 
 /* ---------- Abzeichen ---------- */

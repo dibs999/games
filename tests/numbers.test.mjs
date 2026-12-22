@@ -18,6 +18,7 @@ import {
   replay,
   available,
   applyStep,
+  slots,
   undoStep,
   resetSteps,
   giveUp,
@@ -211,4 +212,16 @@ test('Profildaten: Zahlenjagd fehlt in alten Profilen, bleibt beim Abgleich erha
   assert.equal(merged.stats.daily.played, 9);
   assert.equal(merged.numbers.games.easy.steps.length, 1);
   assert.deepEqual(replay(merged.numbers.games.easy).map((i) => i.v), [100, 75, 9, 7, 63]);
+});
+
+test('Feste Plätze: Das Ergebnis steht dort, wo die zweite Zahl war, der erste Platz wird leer', () => {
+  const game = newGame({ numbers: [50, 8, 3, 2], target: 999, difficulty: 'easy' }, 't');
+  const values = () => slots(game).map((item) => item?.v ?? null);
+  assert.deepEqual(values(), [50, 8, 3, 2]);
+  applyStep(game, 0, 1, 0); // 50 + 8
+  assert.deepEqual(values(), [null, 58, 3, 2]);
+  applyStep(game, 4, 3, 1); // 58 − 2
+  assert.deepEqual(values(), [null, null, 3, 56]);
+  undoStep(game);
+  assert.deepEqual(values(), [null, 58, 3, 2]);
 });

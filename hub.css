@@ -186,6 +186,272 @@
   .game-list > li:first-child .game-name { font-size: 22px; }
 }
 
+/* ---------- Duelle ---------- */
+
+.duel-open {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Eine Herausforderung trägt die Farbe ihres Spiels. */
+.duel-invite {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 14px 16px;
+  border-radius: 22px;
+  background: var(--color);
+  color: var(--ink);
+}
+
+.duel-invite .avatar {
+  background: var(--ink);
+  color: #ffffff;
+}
+
+.duel-invite-text,
+.duel-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 14.5px;
+  line-height: 1.3;
+}
+
+.duel-invite-text strong {
+  font-weight: 800;
+  font-size: 18px;
+  line-height: 1.15;
+}
+
+.duel-invite-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.duel-invite .button {
+  min-height: 46px;
+  padding: 0 16px;
+  background: var(--ink);
+  color: #ffffff;
+}
+
+.duel-decline {
+  min-height: 32px;
+  padding: 0 8px;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.duel-section {
+  display: grid;
+  gap: 8px;
+}
+
+.duel-tile {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+  padding: 18px 16px;
+  border-radius: 24px;
+  background: var(--pink);
+  color: var(--ink);
+  text-align: left;
+  transition: transform 0.15s ease;
+}
+
+.duel-tile:active { transform: scale(0.98); }
+
+.duel-pair {
+  display: flex;
+  flex: none;
+  padding-right: 12px;
+}
+
+.duel-pair .avatar {
+  width: 60px;
+  height: 60px;
+  background: #ffffff;
+  font-size: 31px;
+  transform: rotate(-7deg);
+}
+
+.duel-pair .avatar + .avatar {
+  margin: 14px 0 0 -14px;
+  background: var(--ink);
+  color: #ffffff;
+  transform: rotate(6deg);
+}
+
+.duel-tile-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 14.5px;
+  line-height: 1.3;
+}
+
+.duel-tile .game-name { font-size: 22px; }
+
+.duel-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.duel-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 20px;
+  background: var(--surface-soft);
+  color: var(--text);
+}
+
+.duel-row .avatar {
+  width: 44px;
+  height: 44px;
+  font-size: 22px;
+}
+
+.duel-row-text strong {
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.duel-row-text > span { color: var(--muted); }
+
+.duel-row.is-won { background: var(--done-soft); }
+.duel-row.is-won .duel-row-text > span { color: var(--done-text); }
+
+.duel-new {
+  padding: 1px 7px;
+  border-radius: 7px;
+  background: var(--coral);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.duel-row-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.duel-score {
+  font-weight: 800;
+  font-size: 19px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.duel-row .button {
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 11px;
+  font-size: 14.5px;
+}
+
+/* Auswahl im Duell-Dialog: Die Kästchen selbst sind die Schalter. */
+.choice {
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+}
+
+.choice legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.choice label {
+  position: relative;
+  display: block;
+  cursor: pointer;
+}
+
+.choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.choice label > span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: var(--color, var(--surface-soft));
+  font-weight: 600;
+}
+
+.choice-games label > span { color: var(--ink); }
+
+.choice input:checked + span {
+  background: var(--strong);
+  color: var(--on-strong);
+}
+
+.choice input:focus-visible + span {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.choice-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.choice-people label > span { padding: 6px 14px 6px 6px; }
+
+.choice-people .avatar {
+  width: 38px;
+  height: 38px;
+  font-size: 19px;
+}
+
+.choice-games {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.choice-levels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.choice-levels label > span { justify-content: center; }
+
+.dialog .duel-rule {
+  margin: 0 0 16px;
+  color: var(--muted);
+}
+
+#duel-submit { width: 100%; }
+
 /* ---------- Bilder ---------- */
 
 .art {
@@ -301,7 +567,15 @@ span.art {
   .art-suika { width: 74%; top: -8px; }
 }
 
+@media (min-width: 900px) {
+  .duel-open { grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 14px; }
+  .duel-section { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 14px; align-items: start; }
+  .duel-section:not(:has(.duel-row)) { grid-template-columns: 1fr; }
+  .duel-tile { padding: 26px 22px; }
+}
+
 @media (hover: hover) {
+  .duel-tile:hover { transform: translateY(-3px); }
   .game-card:hover { transform: translateY(-4px); }
   .profile-card:hover { background: color-mix(in srgb, var(--surface-soft) 88%, var(--fg)); }
 }

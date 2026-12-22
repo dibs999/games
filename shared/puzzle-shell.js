@@ -15,7 +15,7 @@
 //   description    Beschreibung für die Seite
 //   helpHtml       Inhalt des Dialogs „So wird gespielt“ (feste Zeichenkette)
 //   makeDaily(day) Tagesrätsel als Spiel (mit day und difficulty)
-//   makeLevel(level)  freies Rätsel als Spiel (mit difficulty)
+//   makeLevel(level, random, id)  freies Rätsel als Spiel (mit difficulty); random und id sind nur bei Duellen gesetzt
 //   progress(game) Fortschritt: wächst mit jedem Zug, ab 1000 gilt ein Rätsel als angefangen
 //   achievements(data), unlock(data, now), badgeGroups   Abzeichen
 //   counter        optional { label, value(game) }: Zähler rechts in der Infozeile (z. B. Fehler)
@@ -58,6 +58,7 @@ import {
 import { playWin, playLose } from './sound.js';
 import { $, el, wait, fillAvatar, openDialog, createToaster, clearToasts, bindDialogs, releaseFocusAfterTap, shareResult } from './ui.js';
 import { initSettings } from './settings.js';
+import { loadDuel, showDuelBar, showDuelResult, addChallengeButton } from './duel-ui.js';
 import { loadProfile, lastProfileId } from './session.js';
 import { renderBadgePanel, showStatsTab, renderRankingRows, statBox } from './puzzle-ui.js';
 import {
@@ -246,7 +247,8 @@ export function createPuzzleShell(config) {
     profile: null,
     profiles: [], // alle Profile, nur für die Rangliste
     today: berlinDayKey(),
-    mode: 'daily', // 'daily' | 'easy' | 'medium' | 'hard'
+    mode: 'daily', // 'daily' | 'easy' | 'medium' | 'hard' | 'duel'
+    duel: null, // laufendes Duell (siehe duel-ui.js)
     clockAt: 0,
     clockTimer: null,
     persistTimer: null,
@@ -263,8 +265,14 @@ export function createPuzzleShell(config) {
 
   const toast = createToaster(() => els.toasts);
   const sectionData = () => state.profile.data[SECTION];
-  const currentGame = () => (state.mode === 'daily' ? sectionData().daily : sectionData().games[state.mode]);
-  const modeTitle = (mode) => (mode === 'daily' ? 'Tagesrätsel' : LEVEL_NAME[mode]);
+  const currentGame = () => {
+    if (state.mode === 'duel') return state.duel.play;
+    return state.mode === 'daily' ? sectionData().daily : sectionData().games[state.mode];
+  };
+  const modeTitle = (mode) => {
+    if (mode === 'duel') return `Duell gegen ${state.duel.opponent.name}`;
+    return mode === 'daily' ? 'Tagesrätsel' : LEVEL_NAME[mode];
+  };
   const isFinished = (game) => (config.isFinished ? config.isFinished(game) : game.status === 'won');
 
   // ---------- Spiele bereitstellen ----------
@@ -287,6 +295,7 @@ export function createPuzzleShell(config) {
     const profile = state.profile;
     if (!profile) return;
     state.revision += 1;
+    state.duel?.save();
     const result = await saveProfile(profile);
     if (result.status === 'offline') {
       toast('Offline – wird gespeichert, sobald du wieder online bist', 2500);
@@ -344,7 +353,7 @@ export function createPuzzleShell(config) {
     }
   }
 
-  function startWithProfile(profile) {
+  function startWithProfile(profile, duel = null) {
     state.profile = profile;
     state.today = berlinDayKey();
     state.unseenBadges.clear();
@@ -365,8 +374,14 @@ export function createPuzzleShell(config) {
     if (data.daily.status !== 'playing') {
       mode = LEVELS.find((key) => data.games[key] && config.progress(data.games[key]) >= 1000) || 'medium';
     }
+    if (duel?.play) {
+      state.duel = duel;
+      mode = 'duel';
+      showDuelBar(els.gameScreen, duel);
+    }
     setMode(mode);
-    if (mode !== 'daily') toast('Tagesrätsel heute schon erledigt ✓', 2200);
+    if (duel?.error) toast(duel.error, 3500);
+    else if (mode !== 'daily' && !state.duel) toast('Tagesrätsel heute schon erledigt ✓', 2200);
     state.clockTimer = setInterval(tickClock, 250);
   }
 
@@ -384,7 +399,7 @@ export function createPuzzleShell(config) {
         goToHub({ switchProfile: true });
         return;
       }
-      startWithProfile(profile);
+      startWithProfile(profile, await loadDuel(profile, SECTION, config.makeLevel));
     } catch (error) {
       els.loadStatus.textContent = error.message || 'Profil konnte nicht geladen werden.';
       const retry = el('button', 'button button-secondary', 'Erneut versuchen');
@@ -404,7 +419,7 @@ export function createPuzzleShell(config) {
     state.mode = mode;
     clearToasts();
     if (mode === 'daily') ensureDaily();
-    else if (!sectionData().games[mode] || isFinished(sectionData().games[mode])) {
+    else if (mode !== 'duel' && (!sectionData().games[mode] || isFinished(sectionData().games[mode]))) {
       // Das Erzeugen kann einen Moment dauern: erst „Rätsel wird erstellt …“ zeigen.
       state.creating = true;
       renderAll();
@@ -467,6 +482,7 @@ export function createPuzzleShell(config) {
     if (game.day) state.profile.data.dayStreak = recordDailyWin(state.profile.data.dayStreak, game.day);
     const unlocked = config.unlock(state.profile.data);
     for (const badge of unlocked) state.unseenBadges.add(badge.id);
+    state.duel?.finish({ ok: true, ms: Math.round(game.time), m: game.mistakes });
     persist();
     renderAll();
     const profile = state.profile;
@@ -489,6 +505,7 @@ export function createPuzzleShell(config) {
   // Das Spiel wurde verloren (status ist schon 'lost'): Uhr stoppt, Stand wird gespeichert.
   function lose(game) {
     tickClock();
+    state.duel?.finish({ ok: false, ms: Math.round(game.time), m: game.mistakes });
     persist();
     renderAll();
     playLose();
@@ -524,7 +541,8 @@ export function createPuzzleShell(config) {
     const data = sectionData();
     const game = currentGame();
     const won = game.status === 'won';
-    state.statsResult = won ? result || { game, isBest: false } : null;
+    const ended = won || (state.duel && game.status === 'lost');
+    state.statsResult = ended ? result || { game, isBest: false } : null;
 
     $('stats-mode').textContent = modeTitle(state.mode);
     const numbers = $('stats-numbers');
@@ -537,7 +555,7 @@ export function createPuzzleShell(config) {
         statBox(formatTime(averageMs(daily)), 'Ø Zeit'),
       );
     } else {
-      const stats = data.stats[state.mode];
+      const stats = data.stats[game.difficulty];
       numbers.classList.add('is-three');
       numbers.replaceChildren(
         statBox(stats.won, 'Gelöst'),
@@ -557,16 +575,17 @@ export function createPuzzleShell(config) {
       }),
     );
 
-    $('result-section').hidden = !won;
+    $('result-section').hidden = !ended;
+    if (ended && state.duel) showDuelResult(state.duel);
     $('countdown').hidden = !(won && state.mode === 'daily');
     stopCountdown();
-    if (won) {
+    if (ended) {
       const { game: finished, isBest } = state.statsResult;
-      $('result-title').textContent = 'Gelöst!';
+      $('result-title').textContent = won ? 'Gelöst!' : 'Nicht geschafft';
       const extra = config.summaryExtra ? config.summaryExtra(finished) : '';
       $('result-summary').textContent = `${modeTitle(state.mode)} · ${formatTime(finished.time)}${extra}`;
       $('result-best').hidden = !isBest;
-      $('next-label').textContent = state.mode === 'daily' ? 'Mehr Rätsel' : 'Neues Rätsel';
+      $('next-label').textContent = state.duel ? 'Zur Startseite' : state.mode === 'daily' ? 'Mehr Rätsel' : 'Neues Rätsel';
       if (state.mode === 'daily') {
         updateCountdown();
         state.countdownTimer = setInterval(updateCountdown, 1000);
@@ -579,6 +598,10 @@ export function createPuzzleShell(config) {
 
   function nextRound() {
     if (state.busy) return;
+    if (state.duel) {
+      goToHub();
+      return;
+    }
     els.statsDialog.close();
     // Nach dem Tagesrätsel geht es mit einem freien Rätsel derselben Stufe weiter.
     if (state.mode === 'daily') setMode(currentGame().difficulty);
@@ -656,7 +679,7 @@ export function createPuzzleShell(config) {
 
   function openRanking(board = state.rankingBoard) {
     state.rankingBoard = RANKING_CAPTION[board] ? board : 'daily';
-    if (state.mode !== 'daily' && state.rankingBoard === 'times') state.rankingLevel = state.mode;
+    if (state.mode !== 'daily' && state.rankingBoard === 'times') state.rankingLevel = currentGame().difficulty;
     renderRanking();
     openDialog(els.rankingDialog);
     // Im Hintergrund auffrischen, damit auch Ergebnisse von anderen Geräten erscheinen.
@@ -685,7 +708,7 @@ export function createPuzzleShell(config) {
   // Übernimmt einen Stand vom Server (oder aus einem Konflikt) und zeichnet neu.
   function applyProfileUpdate(beforeId) {
     ensureDaily();
-    if (state.mode !== 'daily' && !sectionData().games[state.mode]) ensureLevel(state.mode);
+    if (LEVEL_NAME[state.mode] && !sectionData().games[state.mode]) ensureLevel(state.mode);
     // Ein anderes Rätsel als vorher: Auswahl und Ähnliches zurücksetzen.
     if (currentGame().id !== beforeId) config.onGameReady?.(currentGame());
     if (state.busy) return;
@@ -735,6 +758,7 @@ export function createPuzzleShell(config) {
     });
     initBadgePopup();
     bindDialogs();
+    addChallengeButton(SECTION, () => state.profile && currentGame().difficulty);
     releaseFocusAfterTap(els.gameScreen);
 
     els.switchProfile.addEventListener('click', async () => {

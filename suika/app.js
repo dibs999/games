@@ -50,6 +50,7 @@ import { playDrop, playBump, playMerge, playDangerTick, playWin, playLose } from
 import { burstConfetti } from '../shared/fx.js';
 import { $, el, wait, fillAvatar, openDialog, createToaster, clearToasts, bindDialogs, releaseFocusAfterTap, shareResult } from '../shared/ui.js';
 import { initSettings } from '../shared/settings.js';
+import { loadDuel, showDuelBar, showDuelResult, addChallengeButton } from '../shared/duel-ui.js';
 import { loadProfile, lastProfileId } from '../shared/session.js';
 import { renderBadgePanel, showStatsTab, renderRankingRows, statBox } from '../shared/puzzle-ui.js';
 import {
@@ -102,7 +103,8 @@ const state = {
   profile: null,
   profiles: [],
   today: berlinDayKey(),
-  mode: 'daily', // 'daily' | 'classic'
+  mode: 'daily', // 'daily' | 'classic' | 'duel'
+  duel: null, // laufendes Duell (siehe duel-ui.js)
   world: null,
   aimX: WORLD_WIDTH / 2,
   dragging: false,
@@ -129,19 +131,24 @@ const state = {
 
 const toast = createToaster(() => els.toasts);
 const sectionData = () => state.profile.data.suika;
-const currentGame = () => (state.mode === 'daily' ? sectionData().daily : sectionData().classic);
+const currentGame = () => {
+  if (state.mode === 'duel') return state.duel.play;
+  return state.mode === 'daily' ? sectionData().daily : sectionData().classic;
+};
+// Die feste Tier-Reihenfolge der Tages-Runde (aus dem Tag) oder eines Duells (aus seiner Kennung).
+const tierAt = (game, index) => dailyTierAt(state.mode === 'duel' ? game.id : game.day, index);
 const isHighContrast = () => document.documentElement.dataset.contrast === 'high';
 
 function currentTier() {
   const game = currentGame();
   if (!game) return 0;
-  return state.mode === 'daily' ? dailyTierAt(game.day, game.drops) : game.currentTier;
+  return state.mode === 'classic' ? game.currentTier : tierAt(game, game.drops);
 }
 
 function nextTier() {
   const game = currentGame();
   if (!game) return 0;
-  return state.mode === 'daily' ? dailyTierAt(game.day, game.drops + 1) : game.nextTier;
+  return state.mode === 'classic' ? game.nextTier : tierAt(game, game.drops + 1);
 }
 
 function canPlay() {
@@ -226,6 +233,7 @@ async function persist() {
   if (!profile) return;
   syncGameToState();
   state.revision += 1;
+  state.duel?.save();
   const result = await saveProfile(profile);
   if (result.status === 'offline') {
     toast('Offline – wird gespeichert, sobald du wieder online bist', 2500);
@@ -296,9 +304,9 @@ function setMode(mode) {
     if (currentGame().drops > 0) schedulePersist();
   }
   clearToasts();
-  state.mode = mode === 'classic' ? 'classic' : 'daily';
-  if (state.mode === 'daily') ensureDaily();
-  else ensureClassic();
+  state.mode = mode;
+  if (mode === 'daily') ensureDaily();
+  else if (mode === 'classic') ensureClassic();
   loadWorldFromCurrentGame();
   renderAll();
 }
@@ -391,7 +399,7 @@ function renderOverlay() {
   els.overlayEmoji.textContent = animal.emoji;
   els.overlayTitle.textContent = state.mode === 'daily' ? 'Tages-Runde geschafft!' : 'Runde beendet';
   els.overlayText.textContent = `${formatScore(game.score)} Punkte · bis ${animal.name}`;
-  els.overlayNext.textContent = state.mode === 'daily' ? 'Klassisch spielen' : 'Neue Runde';
+  els.overlayNext.textContent = state.duel ? 'Zur Startseite' : state.mode === 'daily' ? 'Klassisch spielen' : 'Neue Runde';
   els.overlay.hidden = false;
 }
 
@@ -639,7 +647,8 @@ function tryDrop() {
   if (state.dropQueued) return;
   const game = currentGame();
   const tier = currentTier();
-  const body = dropAnimal(state.world, tier, state.aimX);
+  // Ein Hauch Streuung, sonst stapeln sich Tiere an derselben Stelle zu einem perfekten Turm, der nie kippt.
+  const body = dropAnimal(state.world, tier, state.aimX + (Math.random() - 0.5) * 2);
   if (!body) return;
 
   if (state.mode === 'classic') {
@@ -693,6 +702,7 @@ async function handleGameOver() {
   }
   const unlocked = unlockSuikaAchievements(state.profile.data);
   for (const badge of unlocked) state.unseenBadges.add(badge.id);
+  state.duel?.finish({ ok: true, s: game.score });
   persist();
   renderAll();
 
@@ -809,7 +819,7 @@ function showStats({ result = null, tab = 'stats' } = {}) {
   const finished = game.status === 'over';
   state.statsResult = finished ? result || { game, isBestScore: Boolean(game.beatBest) } : null;
 
-  $('stats-mode').textContent = state.mode === 'daily' ? `Tages-Runde #${puzzleNumber(state.today)}` : 'Klassisch';
+  $('stats-mode').textContent = state.duel ? `Duell gegen ${state.duel.opponent.name}` : state.mode === 'daily' ? `Tages-Runde #${puzzleNumber(state.today)}` : 'Klassisch';
   const numbers = $('stats-numbers');
   numbers.classList.remove('is-three');
   numbers.replaceChildren(
@@ -832,6 +842,7 @@ function showStats({ result = null, tab = 'stats' } = {}) {
   );
 
   $('result-section').hidden = !finished;
+  if (finished && state.duel) showDuelResult(state.duel);
   $('countdown').hidden = !(finished && state.mode === 'daily');
   stopCountdown();
   if (finished) {
@@ -841,7 +852,7 @@ function showStats({ result = null, tab = 'stats' } = {}) {
     $('result-title').textContent = state.mode === 'daily' ? 'Tages-Runde geschafft!' : 'Runde beendet';
     $('result-summary').textContent = `${formatScore(doneGame.score)} Punkte · bis ${animal.name}`;
     $('result-best').hidden = !isBestScore;
-    $('next-label').textContent = state.mode === 'daily' ? 'Klassisch spielen' : 'Neue Runde';
+    $('next-label').textContent = state.duel ? 'Zur Startseite' : state.mode === 'daily' ? 'Klassisch spielen' : 'Neue Runde';
     if (state.mode === 'daily') {
       updateCountdown();
       state.countdownTimer = setInterval(updateCountdown, 1000);
@@ -958,6 +969,7 @@ function checkNewDay() {
 function applyProfileUpdate() {
   ensureDaily();
   ensureClassic();
+  if (state.duel) return; // das Duell liegt nicht im Profil
   loadWorldFromCurrentGame();
   if (!state.busy) renderAll();
 }
@@ -991,7 +1003,7 @@ function goToHub({ switchProfile = false } = {}) {
   window.location.href = switchProfile ? '../?wechseln' : '../';
 }
 
-function startWithProfile(profile) {
+function startWithProfile(profile, duel = null) {
   state.profile = profile;
   state.today = berlinDayKey();
   state.unseenBadges.clear();
@@ -1007,9 +1019,15 @@ function startWithProfile(profile) {
   document.title = `Tier-Suika – ${profile.name}`;
 
   const data = sectionData();
-  const startMode = data.daily.status === 'over' ? 'classic' : 'daily';
+  let startMode = data.daily.status === 'over' ? 'classic' : 'daily';
+  if (duel?.play) {
+    state.duel = duel;
+    startMode = 'duel';
+    showDuelBar(els.gameScreen, duel);
+  }
   setMode(startMode);
-  if (startMode === 'classic' && data.daily.status === 'over') {
+  if (duel?.error) toast(duel.error, 3500);
+  else if (startMode === 'classic') {
     toast('Tages-Runde heute schon gespielt ✓', 2200);
   }
   loadProfileList();
@@ -1029,7 +1047,11 @@ async function loadAndStart() {
       goToHub({ switchProfile: true });
       return;
     }
-    startWithProfile(profile);
+    const newRun = () => {
+      const { day, ...game } = newDailyGame('');
+      return game;
+    };
+    startWithProfile(profile, await loadDuel(profile, 'suika', newRun));
   } catch (error) {
     els.loadStatus.textContent = error.message || 'Profil konnte nicht geladen werden.';
     const retry = el('button', 'button button-secondary', 'Erneut versuchen');
@@ -1061,6 +1083,7 @@ function bindEvents() {
 
   initBadgePopup();
   bindDialogs();
+  addChallengeButton('suika');
   releaseFocusAfterTap(els.gameScreen);
 
   els.switchProfile.addEventListener('click', async () => {
@@ -1083,7 +1106,8 @@ function bindEvents() {
 
   els.overlayStats.addEventListener('click', () => showStats());
   els.overlayNext.addEventListener('click', () => {
-    if (state.mode === 'daily') setMode('classic');
+    if (state.duel) goToHub();
+    else if (state.mode === 'daily') setMode('classic');
     else startNewClassic();
   });
 
@@ -1105,6 +1129,10 @@ function bindEvents() {
   });
   $('next-button').addEventListener('click', () => {
     if (state.busy) return;
+    if (state.duel) {
+      goToHub();
+      return;
+    }
     els.statsDialog.close();
     if (state.mode === 'daily') setMode('classic');
     else startNewClassic();
