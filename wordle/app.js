@@ -62,8 +62,9 @@ import {
 } from '../shared/sound.js';
 import { mergeProfileData, reuseUnchangedGames } from '../shared/profile.js';
 import { recordDailyWin } from '../shared/streak.js';
-import { $, el, fillAvatar, openDialog, createToaster, clearToasts, bindDialogs } from '../shared/ui.js';
+import { $, el, fillAvatar, openDialog, createToaster, clearToasts, bindDialogs, releaseFocusAfterTap } from '../shared/ui.js';
 import { initSettings, readSetting, writeSetting } from '../shared/settings.js';
+import { bindKeys } from '../shared/keys.js';
 import { loadProfile, lastProfileId } from '../shared/session.js';
 import {
   TIER_LABEL,
@@ -871,19 +872,17 @@ function showStats({ fromGameEnd = false, tab = 'stats' } = {}) {
   stopCountdown();
   if (finished) {
     const won = game.status === 'won';
-    // Das Lösungswort als kleine, schiefe Kacheln: grün bei Sieg, grau bei Niederlage.
+    // Das Lösungswort als Kacheln: grün bei Sieg, grau bei Niederlage.
     $('result-tiles').replaceChildren(
-      ...letters(game.answer).map((ch, i) => {
+      ...letters(game.answer).map((ch) => {
         const tile = document.createElement('span');
         tile.className = 'tile';
         tile.dataset.state = won ? 'correct' : 'absent';
         tile.textContent = ch;
-        tile.style.setProperty('--r', `${[-5, 4, -2, 5, -4][i % 5]}deg`);
-        tile.style.setProperty('--y', `${[2, -3, 0, -2, 2][i % 5]}px`);
         return tile;
       }),
     );
-    $('result-title').textContent = won ? 'Gewonnen! 🎉' : 'Leider verloren 😅';
+    $('result-title').textContent = won ? 'Gewonnen!' : 'Leider verloren';
     // Das Wort im Duden nachschlagen (nur das Lösungswort wird übertragen, sonst nichts).
     $('duden-link').href = `https://www.duden.de/suchen/dudenonline/${encodeURIComponent(game.answer.toLocaleLowerCase('de'))}`;
     const word = Object.assign(document.createElement('strong'), { textContent: game.answer });
@@ -1471,21 +1470,9 @@ function bindEvents() {
   els.blitzStart.addEventListener('click', startBlitzCountdown);
   els.blitzSkip.addEventListener('click', skipBlitzWord);
 
-  els.keyboard.addEventListener('click', (event) => {
-    const key = event.target.closest('.key');
-    if (key) handleKey(key.dataset.key);
-  });
+  bindKeys(els.keyboard, '.key', (key) => handleKey(key.dataset.key));
 
-  // Nach Mausklicks den Fokus lösen, bevor ein Dialog ihn sich merkt. Sonst würde Enter später
-  // den Knopf erneut auslösen, statt das Wort abzuschicken. Läuft daher in der Capture-Phase.
-  els.gameScreen.addEventListener(
-    'click',
-    (event) => {
-      const button = event.target.closest('button');
-      if (button && event.detail > 0) button.blur();
-    },
-    true,
-  );
+  releaseFocusAfterTap(els.gameScreen);
 
   document.addEventListener('keydown', (event) => {
     // Solange ein neues Abzeichen gezeigt wird, schließen Enter, Leertaste und Escape die Meldung.

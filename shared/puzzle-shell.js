@@ -12,14 +12,13 @@
 // config:
 //   section        Schlüssel im Profil (data.<section>), z. B. 'numbers'
 //   name           Anzeigename, z. B. 'Zahlenjagd'
-//   logo           { tile: 's-sky', letter: 'M', rest: 'inen' }  Logo im Kopf
 //   description    Beschreibung für die Seite
 //   helpHtml       Inhalt des Dialogs „So wird gespielt“ (feste Zeichenkette)
 //   makeDaily(day) Tagesrätsel als Spiel (mit day und difficulty)
 //   makeLevel(level)  freies Rätsel als Spiel (mit difficulty)
 //   progress(game) Fortschritt: wächst mit jedem Zug, ab 1000 gilt ein Rätsel als angefangen
 //   achievements(data), unlock(data, now), badgeGroups   Abzeichen
-//   counter        optional { label, value(game), warn(game) }: Zähler rechts in der Infozeile (z. B. Fehler)
+//   counter        optional { label, value(game) }: Zähler rechts in der Infozeile (z. B. Fehler)
 //   showErrors     optional { title, text }: Schalter „Fehler anzeigen“ in den Einstellungen
 //   summaryExtra(game)    Text hinter der Zeit im Ergebnis, z. B. ' · 2 Fehler'
 //   shareExtra(game)      Text hinter der Zeit beim Teilen
@@ -57,7 +56,7 @@ import {
   onConflictMerged,
 } from './store.js';
 import { playWin, playLose } from './sound.js';
-import { $, el, wait, fillAvatar, openDialog, createToaster, clearToasts, bindDialogs, shareResult } from './ui.js';
+import { $, el, wait, fillAvatar, openDialog, createToaster, clearToasts, bindDialogs, releaseFocusAfterTap, shareResult } from './ui.js';
 import { initSettings } from './settings.js';
 import { loadProfile, lastProfileId } from './session.js';
 import { renderBadgePanel, showStatsTab, renderRankingRows, statBox } from './puzzle-ui.js';
@@ -74,6 +73,7 @@ const PRAISE = ['Gelöst!', 'Stark!', 'Sauber!', 'Geschafft!', 'Klasse!'];
 const PERSIST_DELAY = 1500;
 
 const ICON = {
+  back: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
   chip: '<svg class="ico chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9.5l5-5 5 5M7 14.5l5 5 5-5"/></svg>',
   help: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.3"/><path d="M9.4 9.4a2.7 2.7 0 0 1 5.3.8c0 1.9-2.7 2.2-2.7 4"/><circle cx="12" cy="17.4" r=".7" fill="currentColor"/></svg>',
   stats: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 20v-6M12 20V5M18.5 20v-9.5"/></svg>',
@@ -86,7 +86,6 @@ const ICON = {
 
 // Der Aufbau der Seite. Alles feste Zeichenketten, keine Nutzereingaben.
 function pageHtml(config) {
-  const { logo } = config;
   const dialog = (id, title, body) => `
   <dialog id="${id}" class="dialog" aria-labelledby="${id}-title">
     <div class="toasts dialog-toasts" role="status" aria-live="polite"></div>
@@ -107,16 +106,17 @@ function pageHtml(config) {
     <div id="load-actions" class="load-actions"></div>
   </main>
 
-  <div id="game-screen" class="screen puzzle-shell" hidden>
+  <div id="game-screen" class="screen split" hidden>
     <header class="game-header">
-      <button id="switch-profile" class="profile-chip" type="button" aria-label="Profil wechseln">
-        <span class="avatar avatar-small" aria-hidden="true"></span>
-        <span class="profile-chip-name"></span>
-        ${ICON.chip}
-      </button>
-      <a class="logo-mini" href="../" aria-label="${config.name} – zur Spielauswahl">
-        <span class="lt ${logo.tile}" style="--r:-6deg" aria-hidden="true">${logo.letter}</span><span class="logo-mini-rest" aria-hidden="true">${logo.rest}</span>
-      </a>
+      <a class="back-button" href="../" aria-label="Zur Spielauswahl">${ICON.back}</a>
+      <div class="game-title">
+        <h1>${config.name}</h1>
+        <button id="switch-profile" class="profile-chip" type="button" aria-label="Profil wechseln">
+          <span class="avatar avatar-small" aria-hidden="true"></span>
+          <span class="profile-chip-name"></span>
+          ${ICON.chip}
+        </button>
+      </div>
       <div class="header-actions">
         <button class="icon-button" type="button" data-open="help-dialog" aria-label="Spielregeln">${ICON.help}</button>
         <button class="icon-button" type="button" data-open="stats-dialog" aria-label="Statistik">${ICON.stats}</button>
@@ -131,15 +131,15 @@ function pageHtml(config) {
     <div class="puzzle-info" aria-live="off">
       <span class="puzzle-clock" aria-label="Zeit">${ICON.clock}<strong id="puzzle-time">0:00</strong></span>
       <span id="puzzle-level" class="puzzle-level"></span>
-      ${config.counter ? `<span class="puzzle-mistakes">${config.counter.label} <strong id="puzzle-mistakes">0</strong></span>` : '<span></span>'}
+      ${config.counter ? `<span class="puzzle-count">${config.counter.label} <strong id="puzzle-mistakes">0</strong></span>` : '<span></span>'}
     </div>
 
-    <main id="puzzle-main" class="puzzle-main">
+    <main id="puzzle-main" class="play-area">
       <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
       <div id="sr-status" class="sr-only" aria-live="polite" aria-atomic="true"></div>
-      <div id="creating" class="puzzle-creating" hidden>Rätsel wird erstellt …</div>
+      <div id="creating" class="creating" hidden>Rätsel wird erstellt …</div>
     </main>
-    <div id="puzzle-below" class="puzzle-below"></div>
+    <div id="puzzle-below" class="controls"></div>
   </div>
   ${dialog('help-dialog', 'So wird gespielt', config.helpHtml)}
   ${dialog(
@@ -433,7 +433,6 @@ export function createPuzzleShell(config) {
     els.time.textContent = formatTime(game.time);
     if (els.counter) {
       els.counter.textContent = config.counter.value(game);
-      els.counter.parentElement.classList.toggle('has-mistakes', Boolean(config.counter.warn?.(game)));
     }
     const level = LEVEL_NAME[game.difficulty];
     els.level.textContent = state.mode === 'daily' ? `Heute · ${level}` : level;
@@ -736,6 +735,7 @@ export function createPuzzleShell(config) {
     });
     initBadgePopup();
     bindDialogs();
+    releaseFocusAfterTap(els.gameScreen);
 
     els.switchProfile.addEventListener('click', async () => {
       tickClock();

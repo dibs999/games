@@ -22,6 +22,9 @@ import {
   setLetter,
   clearCell,
   isWrong,
+  isMarkedWrong,
+  isLocked,
+  revealLetter,
   wordDone,
   filledCount,
   gameProgress,
@@ -160,20 +163,36 @@ test('Tastatur: ß wird nicht zum Buchstaben, Umlaute schon', () => {
   assert.equal(normalizeLetter('Enter'), null);
 });
 
-test('Eintragen: falscher Buchstabe zählt als Fehler, freie Felder sind gesperrt', () => {
-  const game = smallGame();
+test('Eintragen: Falsches zählt erst im vollen Wort als Fehler, freie Felder sind gesperrt', () => {
+  const game = smallGame(); // ELBE waagerecht, vom ersten E ein senkrechtes Wort
   assert.equal(setLetter(game, 0, 'E'), true);
-  assert.equal(game.mistakes, 0);
   assert.equal(setLetter(game, 1, 'X'), true);
-  assert.equal(game.mistakes, 1);
   assert.equal(isWrong(game, 1), true);
+  assert.equal(isMarkedWrong(game, 1), false, 'das Wort ist noch nicht voll');
+  assert.equal(game.mistakes, 0);
   assert.equal(setLetter(game, 1, 'X'), false, 'derselbe Buchstabe');
   assert.equal(setLetter(game, 5, 'A'), false, 'freies Feld');
   assert.equal(game.entries[5], '.');
+  setLetter(game, 2, 'B');
+  setLetter(game, 3, 'E');
+  assert.equal(isMarkedWrong(game, 1), true, 'jetzt ist das Wort voll');
+  assert.equal(game.mistakes, 1);
+  setLetter(game, 1, 'Y');
+  assert.equal(game.mistakes, 2, 'im vollen Wort falsch ersetzt');
   assert.equal(setLetter(game, 1, 'L'), true, 'Korrektur');
   assert.equal(isWrong(game, 1), false);
-  assert.equal(game.mistakes, 1, 'Fehler bleiben gezählt');
-  assert.equal(filledCount(game), 2);
+  assert.equal(game.mistakes, 2, 'Fehler bleiben gezählt');
+  assert.equal(filledCount(game), 4);
+  assert.equal(isLocked(game, 1), true, 'fertige Wörter stehen fest');
+});
+
+test('Tipp zeigt den richtigen Buchstaben und zählt wie ein Fehler', () => {
+  const game = smallGame();
+  assert.equal(revealLetter(game, 1), true);
+  assert.equal(game.entries[1], 'L');
+  assert.equal(game.mistakes, 1);
+  assert.equal(revealLetter(game, 1), false, 'steht schon da');
+  assert.equal(game.mistakes, 1);
 });
 
 test('Löschen und fertige Wörter', () => {

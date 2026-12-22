@@ -1,136 +1,116 @@
-/* Tier-Suika: Layout, HUD, Spielfeld-Container, Evolutionsleiste und Tier-Sammlung. */
+/* Tier-Suika: Punkte, Spielfeld, Reihenfolge der Tiere, Sammlung. Grundformen kommen aus ../shared/style.css. */
+
+/* Farben des Spielfelds. app.js liest sie für die Zeichenfläche aus, deshalb ausgeschriebene Werte. */
+:root {
+  --stage: #ffffff;
+  --stage-soft: #dcf6ef;
+  --stage-line: #6cc7b3;
+  --stage-text: #17161f;
+  --stage-danger: #d42a1e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --stage: #14473d;
+    --stage-soft: #1c574b;
+    --stage-line: #6fc4b1;
+    --stage-text: #f8f6ff;
+    --stage-danger: #ff8f84;
+  }
+}
+
+:root[data-theme="dark"] {
+  --stage: #14473d;
+  --stage-soft: #1c574b;
+  --stage-line: #6fc4b1;
+  --stage-text: #f8f6ff;
+  --stage-danger: #ff8f84;
+}
+
+/* ---------- Punkte und nächstes Tier ---------- */
 
 .suika-hud {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-  margin: 8px 12px 0;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  margin: 8px 16px 0;
 }
 
-.hud-card {
+.hud-score {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
+  align-items: baseline;
+  gap: 10px;
   min-width: 0;
-  padding: 5px 10px 4px;
-  border-radius: 16px;
-  background: var(--surface);
-  border: 2px solid var(--line);
-  box-shadow: 0 3px 0 var(--surface-edge);
 }
 
-.suika-hud > .hud-card:nth-child(1),
-.suika-hud > .hud-card:nth-child(2) {
-  flex: 1 1 0;
+.hud-score strong {
+  font-weight: 900;
+  font-size: 38px;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
 }
 
-.hud-label {
-  color: var(--muted);
-  font-weight: 800;
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  line-height: 1.1;
+.hud-score > span {
+  font-size: 14px;
+  line-height: 1.2;
 }
 
-.hud-card strong {
-  color: var(--text);
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 20px;
+.suika-hud b {
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  line-height: 1.15;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .hud-next {
-  padding: 4px 10px;
-}
-
-.hud-next-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 1px;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.2;
+  text-align: right;
+}
+
+.hud-next-name {
+  display: block;
 }
 
 #next-canvas {
   display: block;
   flex: none;
-  width: 28px;
-  height: 28px;
-}
-
-.hud-next-name {
-  color: var(--text);
-  font-weight: 900;
-  font-size: 13px;
-  line-height: 1.1;
-  white-space: nowrap;
+  width: 40px;
+  height: 40px;
 }
 
 .hud-restart {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
+  gap: 6px;
   min-height: 44px;
   padding: 0 12px;
-  border-radius: 16px;
-  background: var(--surface);
-  border: 2px solid var(--line);
-  box-shadow: 0 3px 0 var(--surface-edge);
-  color: var(--text);
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 14.5px;
+  border-radius: 13px;
+  background: var(--track);
+  font-weight: 700;
+  font-size: 15px;
   white-space: nowrap;
 }
 
 .hud-restart .ico {
-  width: 17px;
-  height: 17px;
-}
-
-.hud-restart:hover {
-  border-color: var(--accent);
-}
-
-.hud-restart:active {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 var(--surface-edge);
+  width: 18px;
+  height: 18px;
 }
 
 .hud-restart.is-confirming {
-  background: var(--accent);
-  border-color: var(--accent);
-  box-shadow: 0 3px 0 var(--accent-edge);
-  color: var(--on-accent);
+  background: var(--strong);
+  color: var(--on-strong);
 }
 
 /* ---------- Spielfeld ---------- */
 
-.suika-main {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  place-items: center;
-  padding: 6px 10px 10px;
-  container-type: size;
-}
-
 .suika-stage {
   position: relative;
-  width: min(calc(100cqw - 10px), calc((100cqh - 8px) * 360 / 560));
+  width: min(100cqw, calc(100cqh * 360 / 560));
   aspect-ratio: 360 / 560;
-  border-radius: 22px;
   overflow: hidden;
-  background: var(--surface);
-  border: 3px solid var(--line);
-  box-shadow: 0 6px 0 var(--surface-edge);
+  border-radius: 22px;
+  background: var(--stage);
 }
 
 #suika-canvas {
@@ -139,7 +119,8 @@
   height: 100%;
   touch-action: none;
   user-select: none;
-  cursor: crosshair;
+  -webkit-user-select: none;
+  cursor: none;
 }
 
 .suika-overlay {
@@ -149,8 +130,7 @@
   display: grid;
   place-items: center;
   padding: 16px;
-  background: color-mix(in srgb, var(--page-bg) 74%, transparent);
-  backdrop-filter: blur(4px);
+  background: color-mix(in srgb, var(--page) 72%, transparent);
 }
 
 .suika-overlay-card {
@@ -158,53 +138,83 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  width: min(290px, 100%);
-  padding: 18px 16px 16px;
+  width: min(300px, 100%);
+  padding: 22px 18px 18px;
   border-radius: 24px;
   background: var(--surface);
-  border: 2px solid var(--line);
-  box-shadow: 0 5px 0 var(--surface-edge), 0 14px 34px var(--shadow);
+  color: var(--text);
   text-align: center;
 }
 
-.suika-overlay-emoji {
-  font-size: 48px;
-  line-height: 1.05;
+.suika-overlay-emoji,
+.dialog #result-icon {
+  display: block;
+  margin: 0 0 8px;
+  font-size: 60px;
+  line-height: 1;
 }
 
 .suika-overlay-title {
   margin: 0;
-  font-family: var(--font-display);
   font-weight: 800;
-  font-size: 24px;
+  font-size: 25px;
   line-height: 1.1;
 }
 
 .suika-overlay-text {
   margin: 0;
   color: var(--muted);
-  font-weight: 700;
-  font-size: 14px;
-  line-height: 1.35;
 }
 
 .suika-overlay-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  display: grid;
   gap: 8px;
   width: 100%;
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
-.suika-overlay-actions .button {
-  flex: 1 1 auto;
-  min-height: 44px;
-  padding: 0 14px;
-  font-size: 15px;
+.suika-overlay-actions .button-secondary {
+  background: var(--surface-soft);
+  color: var(--text);
 }
 
-/* ---------- Hilfe & Sammlung ---------- */
+/* ---------- Reihenfolge der Tiere ---------- */
+
+.suika-chain-title {
+  display: none;
+}
+
+.suika-chain {
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  gap: 3px;
+  margin: 0;
+  padding: 0 12px max(12px, env(safe-area-inset-bottom));
+  list-style: none;
+}
+
+.suika-chain li {
+  opacity: 0.4;
+  transition: opacity 0.3s ease;
+}
+
+.suika-chain li.is-seen {
+  opacity: 1;
+}
+
+.suika-chain canvas {
+  display: block;
+  width: 100%;
+  max-width: 40px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+
+.suika-chain span {
+  display: none;
+}
+
+/* ---------- Hilfe und Sammlung ---------- */
 
 .suika-help-animals {
   display: grid;
@@ -219,12 +229,11 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px;
+  padding: 7px 10px;
   border-radius: 12px;
   background: var(--surface-soft);
-  border: 1.5px solid var(--line);
-  font-weight: 800;
-  font-size: 13px;
+  font-weight: 500;
+  font-size: 14px;
 }
 
 .suika-help-animals canvas {
@@ -236,15 +245,14 @@
 .suika-help-animals small {
   margin-left: auto;
   color: var(--muted);
-  font-weight: 800;
-  font-size: 11.5px;
+  font-size: 13px;
   white-space: nowrap;
 }
 
 .suika-collection {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -254,27 +262,23 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  padding: 8px 4px 7px;
+  gap: 5px;
+  padding: 10px 4px 8px;
   border-radius: 14px;
   background: var(--surface-soft);
-  border: 2px solid var(--line);
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 1.15;
   text-align: center;
 }
 
 .suika-collection li canvas {
-  width: 32px;
-  height: 32px;
-}
-
-.suika-collection li span {
-  font-weight: 800;
-  font-size: 11.5px;
-  line-height: 1.15;
+  width: 40px;
+  height: 40px;
 }
 
 .suika-collection li.is-locked canvas {
-  opacity: 0.28;
+  opacity: 0.25;
   filter: grayscale(1);
 }
 
@@ -282,127 +286,34 @@
   color: var(--muted);
 }
 
-.suika-collection li.is-unlocked {
-  border-color: color-mix(in srgb, var(--correct) 45%, var(--line));
-}
-
-#stats-dialog #result-section[hidden] + .dialog-tabs {
-  margin-top: 38px;
-}
-
-/* ---------- Kleine und flache Bildschirme ---------- */
-
-@media (max-width: 420px) {
-  .suika-shell .game-header {
-    gap: 4px;
-  }
-
-  .suika-shell .profile-chip {
-    font-size: 14px;
-    padding: 3px 8px 3px 3px;
-  }
-
-  .suika-shell .logo-mini {
-    font-size: 20px;
-  }
-
-  .suika-shell .logo-mini .lt {
-    width: 26px;
-    height: 26px;
-    padding-top: 2px;
-    border-radius: 8px;
-    font-size: 17px;
-  }
-}
+/* ---------- Andere Bildschirme ---------- */
 
 @media (max-width: 400px) {
-  .suika-hud {
-    gap: 5px;
-    margin: 6px 8px 0;
-  }
-
-  .hud-card {
-    padding: 4px 8px;
-    border-radius: 13px;
-  }
-
-  .hud-card strong {
-    font-size: 17px;
-  }
-
-  .hud-next-name {
-    display: none;
-  }
-
-  .hud-restart {
-    padding: 0 9px;
-    border-radius: 13px;
-  }
+  .hud-score { flex-direction: column; gap: 0; }
+  .hud-score strong { font-size: 32px; }
 }
 
-@media (max-height: 660px) {
-  .suika-shell .game-header {
-    height: 48px;
-  }
-
-  .suika-shell .mode-tabs {
-    margin-top: 2px;
-    padding: 3px;
-  }
-
-  .suika-shell .mode-tab {
-    min-height: 34px;
-    font-size: 14.5px;
-  }
-
-  .suika-hud {
-    margin-top: 4px;
-  }
-
-  .hud-card strong {
-    font-size: 17px;
-  }
+@media (max-height: 700px) {
+  .hud-score strong { font-size: 28px; }
+  .suika-hud { margin-top: 4px; }
 }
 
-/* Handy quer: Box links, Bedienung rechts. */
-@media (orientation: landscape) and (max-height: 540px) {
-  #game-screen.suika-shell {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(240px, 0.9fr);
-    grid-template-rows: auto auto minmax(0, 1fr);
-    grid-template-areas:
-      "header header"
-      "main tabs"
-      "main hud";
-    align-content: start;
-    max-width: 920px;
-  }
+@media (min-width: 900px) and (min-height: 521px) {
+  .split .suika-hud { grid-template-columns: minmax(0, 1fr) auto; gap: 18px; margin-top: 26px; }
+  .hud-score { flex-direction: column; gap: 4px; }
+  .hud-score strong { font-size: 76px; }
+  .hud-score > span,
+  .hud-next { font-size: 17px; }
+  #next-canvas { width: 64px; height: 64px; }
+  .hud-restart { grid-column: 1 / -1; justify-content: center; }
 
-  .suika-shell .game-header {
-    grid-area: header;
-    height: 48px;
-  }
+  .suika-chain-title { display: block; margin: 34px 0 12px; font-weight: 700; font-size: 18px; }
+  .suika-chain { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 6px; padding: 0; }
+  .suika-chain canvas { max-width: 54px; }
+  .suika-chain span { display: block; margin-top: 4px; font-size: 14px; text-align: center; }
+}
 
-  .suika-shell .mode-tabs {
-    grid-area: tabs;
-    margin: 4px 12px 0 4px;
-  }
-
-  .suika-shell .mode-tab {
-    min-height: 34px;
-    font-size: 14px;
-  }
-
-  .suika-shell .suika-hud {
-    grid-area: hud;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    align-self: start;
-    margin: 8px 12px 0 4px;
-  }
-
-  .suika-shell .suika-main {
-    grid-area: main;
-    padding: 4px 8px 8px 12px;
-  }
+@media (orientation: landscape) and (max-height: 520px) {
+  .split .suika-hud { margin-top: 10px; }
+  .suika-chain { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-top: 14px; padding: 0; }
 }

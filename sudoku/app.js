@@ -48,8 +48,9 @@ import {
   onConflictMerged,
 } from '../shared/store.js';
 import { playTap, playPlace, playUnitDone, playInvalid, playWin } from '../shared/sound.js';
-import { $, el, wait, fillAvatar, openDialog, createToaster, clearToasts, bindDialogs, shareResult } from '../shared/ui.js';
+import { $, el, wait, fillAvatar, openDialog, createToaster, clearToasts, bindDialogs, releaseFocusAfterTap, shareResult } from '../shared/ui.js';
 import { initSettings } from '../shared/settings.js';
+import { bindKeys } from '../shared/keys.js';
 import { loadProfile, lastProfileId } from '../shared/session.js';
 import { renderBadgePanel, showStatsTab, renderRankingRows, statBox } from '../shared/puzzle-ui.js';
 import {
@@ -400,7 +401,7 @@ function renderNumpad() {
     key.classList.toggle('is-done', done);
     key.classList.toggle('is-focus', state.focusDigit === d);
     key.disabled = !playing || (done && state.selected == null);
-    key.lastChild.textContent = String(Math.max(0, 9 - placed[d]));
+    key.lastChild.textContent = placed[d] < 9 ? String(9 - placed[d]) : '✓';
     key.setAttribute('aria-label', `${d}, noch ${Math.max(0, 9 - placed[d])} frei`);
   }
   els.numpad.classList.toggle('notes-mode', state.notes);
@@ -411,7 +412,8 @@ function renderInfo() {
   if (!game) return;
   els.time.textContent = formatTime(game.time);
   els.mistakes.textContent = game.mistakes;
-  els.mistakes.parentElement.classList.toggle('has-mistakes', game.mistakes > 0);
+  // Ohne Fehleranzeige bleibt auch die Zahl der Fehler bis zum Schluss geheim.
+  els.mistakes.parentElement.style.visibility = sudoku().settings.showErrors || game.status === 'won' ? '' : 'hidden';
   els.level.textContent = state.mode === 'daily' ? `Heute · ${LEVEL_NAME[levelOf(game)]}` : LEVEL_NAME[levelOf(game)];
 }
 
@@ -855,10 +857,11 @@ function bindEvents() {
   els.showErrors.addEventListener('change', () => {
     sudoku().settings.showErrors = els.showErrors.checked;
     schedulePersist();
-    renderBoard();
+    renderAll();
   });
   initBadgePopup();
   bindDialogs();
+  releaseFocusAfterTap(els.gameScreen);
 
   els.switchProfile.addEventListener('click', async () => {
     tickClock();
@@ -878,10 +881,7 @@ function bindEvents() {
     const cell = event.target.closest('.cell');
     if (cell) select(Number(cell.dataset.i));
   });
-  els.numpad.addEventListener('click', (event) => {
-    const key = event.target.closest('.num-key');
-    if (key) inputDigit(Number(key.dataset.digit));
-  });
+  bindKeys(els.numpad, '.num-key', (key) => inputDigit(Number(key.dataset.digit)));
   els.toolUndo.addEventListener('click', undo);
   els.toolErase.addEventListener('click', eraseSelected);
   els.toolNotes.addEventListener('click', toggleNotesMode);

@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" data-game="sudoku">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Sudoku auf Deutsch: leicht, mittel und schwer, dazu jeden Tag ein neues Rätsel.">
-  <meta name="theme-color" content="#221921" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#fff8f0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f2039" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#74b6ff" media="(prefers-color-scheme: light)">
   <title>Sudoku</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='6' y='10' width='88' height='84' rx='22' fill='%231a5a8f'/%3E%3Crect x='6' y='4' width='88' height='84' rx='22' fill='%232678bb'/%3E%3Cpath d='M36 14v68M64 14v68M14 36h72M14 64h72' stroke='white' stroke-opacity='.7' stroke-width='3'/%3E%3Ctext x='50' y='58' font-size='34' font-family='Arial Rounded MT Bold,Arial,sans-serif' font-weight='bold' text-anchor='middle' fill='white'%3E9%3C/text%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%2374b6ff'/%3E%3Ctext x='50' y='73' font-size='64' font-family='Arial Black,Arial,sans-serif' font-weight='900' text-anchor='middle' fill='%2317161f'%3E9%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@600;700;800;900&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400..900&display=swap">
   <link rel="stylesheet" href="../shared/style.css">
   <link rel="stylesheet" href="../shared/puzzle.css">
   <link rel="stylesheet" href="sudoku.css">
@@ -25,16 +25,17 @@
   </main>
 
   <!-- Spiel -->
-  <div id="game-screen" class="screen" hidden>
+  <div id="game-screen" class="screen split" hidden>
     <header class="game-header">
-      <button id="switch-profile" class="profile-chip" type="button" aria-label="Profil wechseln">
-        <span class="avatar avatar-small" aria-hidden="true"></span>
-        <span class="profile-chip-name"></span>
-        <svg class="ico chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9.5l5-5 5 5M7 14.5l5 5 5-5"/></svg>
-      </button>
-      <a class="logo-mini" href="../" aria-label="Sudoku – zur Spielauswahl">
-        <span class="lt s-sky" style="--r:-6deg" aria-hidden="true">S</span><span class="logo-mini-rest" aria-hidden="true">udoku</span>
-      </a>
+      <a class="back-button" href="../" aria-label="Zur Spielauswahl"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+      <div class="game-title">
+        <h1>Sudoku</h1>
+        <button id="switch-profile" class="profile-chip" type="button" aria-label="Profil wechseln">
+          <span class="avatar avatar-small" aria-hidden="true"></span>
+          <span class="profile-chip-name"></span>
+          <svg class="ico chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9.5l5-5 5 5M7 14.5l5 5 5-5"/></svg>
+        </button>
+      </div>
       <div class="header-actions">
         <button class="icon-button" type="button" data-open="help-dialog" aria-label="Spielregeln">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.3"/><path d="M9.4 9.4a2.7 2.7 0 0 1 5.3.8c0 1.9-2.7 2.2-2.7 4"/><circle cx="12" cy="17.4" r=".7" fill="currentColor"/></svg>
@@ -58,16 +59,17 @@
     <div class="puzzle-info" aria-live="off">
       <span class="puzzle-clock" aria-label="Zeit"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 3h5"/></svg><strong id="puzzle-time">0:00</strong></span>
       <span id="puzzle-level" class="puzzle-level"></span>
-      <span class="puzzle-mistakes">Fehler <strong id="puzzle-mistakes">0</strong></span>
+      <span class="puzzle-count">Fehler <strong id="puzzle-mistakes">0</strong></span>
     </div>
 
-    <main class="sudoku-main">
+    <main class="play-area">
       <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
       <div id="sr-status" class="sr-only" aria-live="polite" aria-atomic="true"></div>
       <div id="board" class="sudoku-board" role="group" aria-label="Sudoku-Spielfeld"></div>
-      <div id="creating" class="sudoku-creating" hidden>Rätsel wird erstellt …</div>
+      <div id="creating" class="creating" hidden>Rätsel wird erstellt …</div>
     </main>
 
+    <div class="controls">
     <div class="sudoku-tools" role="toolbar" aria-label="Werkzeuge">
       <button id="tool-undo" class="tool" type="button">
         <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
@@ -89,6 +91,7 @@
     </div>
 
     <div id="numpad" class="numpad" role="group" aria-label="Ziffern"></div>
+    </div>
   </div>
 
   <!-- Spielregeln -->
@@ -100,7 +103,7 @@
       <h2 id="help-title">So wird gespielt</h2>
       <p>Fülle das Feld so, dass in jeder <strong>Zeile</strong>, jeder <strong>Spalte</strong> und jedem <strong>3×3-Block</strong> die Ziffern 1 bis 9 genau einmal vorkommen.</p>
       <ul class="help-list">
-        <li>Tippe ein Feld an und dann eine Ziffer. Die grauen Ziffern sind vorgegeben.</li>
+        <li>Tippe ein Feld an und dann eine Ziffer. Die schwarzen Ziffern sind vorgegeben, deine eigenen sind blau.</li>
         <li><strong>Notizen:</strong> Mit „Notizen“ merkst du dir mögliche Ziffern in einem Feld. Trägst du eine Ziffer ein, verschwindet sie aus den Notizen der Nachbarfelder.</li>
         <li>Eine falsche Ziffer wird rot und zählt als Fehler. Das Rätsel hat immer genau eine Lösung, Raten ist nie nötig.</li>
         <li><strong>Zurück</strong> nimmt den letzten Zug zurück, <strong>Alle Notizen</strong> füllt alle leeren Felder mit den möglichen Ziffern.</li>

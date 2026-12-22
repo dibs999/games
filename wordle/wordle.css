@@ -1,0 +1,496 @@
+/* Wordle: Spielfeld, Extrem-Varianten, Blitz. Farben, Tastatur und Dialoge kommen aus ../shared/style.css. */
+
+.game-main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 10px 16px;
+  container-type: size;
+}
+
+.board {
+  --rows: 6;
+  --cols: 5;
+  --board-w: min(calc(74px * var(--cols)), 100cqw, calc(100cqh * var(--cols) / var(--rows)));
+  /* Ungefähre Kachelgröße, damit die Schrift auch bei sehr kleinen Kacheln hineinpasst. */
+  --tile: calc(var(--board-w) / var(--cols));
+  display: grid;
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+  gap: clamp(3px, calc(var(--tile) * 0.08), 6px);
+  width: var(--board-w);
+  aspect-ratio: var(--cols) / var(--rows);
+}
+
+/* Mastermind: Die Trefferspalte steht rechts. Eine gleich breite Leerspalte links hält die Kacheln mittig. */
+.board.with-hints {
+  --cols: 8.2;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: inherit;
+  min-height: 0;
+}
+
+.board.with-hints .row {
+  grid-template-columns: minmax(0, 1.6fr) repeat(5, 1fr) minmax(0, 1.6fr);
+}
+
+.board.with-hints .row::before {
+  content: "";
+}
+
+.tile {
+  display: inline-grid;
+  place-items: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 16%;
+  background: color-mix(in srgb, var(--surface) 62%, var(--page));
+  color: var(--text);
+  font-weight: 800;
+  font-size: min(38px, calc(var(--tile, 60px) * 0.56));
+  line-height: 1;
+  text-transform: uppercase;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.tile[data-filled] { background: var(--surface); }
+.dialog .tile[data-filled]:not([data-state]) { background: var(--surface-soft); }
+.tile[data-state="correct"] { background: var(--correct); color: var(--on-correct); }
+.tile[data-state="present"] { background: var(--present); color: var(--on-present); }
+.tile[data-state="absent"] { background: var(--absent); color: var(--on-absent); }
+
+/* Mastermind: abgeschickte Reihe ohne Farbhinweis. */
+.tile[data-state="locked"] {
+  background: color-mix(in srgb, var(--surface) 40%, var(--page));
+}
+
+/* Mastermind: Anzahl richtiger und verschobener Buchstaben neben der Reihe. */
+.hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hint-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 72%;
+  border-radius: 9px;
+  font-weight: 800;
+  font-size: clamp(13px, 5cqmin, 20px);
+  animation: pop 0.2s ease-in-out;
+}
+
+.hint-correct { background: var(--correct); color: var(--on-correct); }
+.hint-present { background: var(--present); color: var(--on-present); }
+
+.tile.pop { animation: pop 0.1s ease-in-out; }
+.tile.flip { animation: flip 0.5s ease-in-out; }
+.tile.bounce { animation: bounce 1s ease; }
+.row.shake { animation: shake 0.6s ease; }
+
+@keyframes pop {
+  50% { transform: scale(1.12); }
+}
+
+@keyframes flip {
+  50% { transform: rotateX(-90deg); }
+}
+
+@keyframes bounce {
+  0%, 20% { transform: translateY(0); }
+  40% { transform: translateY(-30px) rotate(-4deg); }
+  50% { transform: translateY(5px); }
+  60% { transform: translateY(-15px) rotate(3deg); }
+  80% { transform: translateY(2px); }
+  100% { transform: translateY(0); }
+}
+
+@keyframes shake {
+  10%, 90% { transform: translateX(-1px); }
+  20%, 80% { transform: translateX(2px); }
+  30%, 50%, 70% { transform: translateX(-4px); }
+  40%, 60% { transform: translateX(4px); }
+}
+
+.example {
+  display: flex;
+  gap: 5px;
+  margin-top: 14px;
+}
+
+.example .tile {
+  width: 42px;
+  height: 42px;
+  font-size: 22px;
+}
+
+/* ---------- Auswahl der Extrem-Variante ---------- */
+
+.variant-options {
+  display: grid;
+  gap: 8px;
+}
+
+.variant-option {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--surface-soft);
+  text-align: left;
+}
+
+.variant-option[aria-pressed="true"] {
+  background: var(--strong);
+  color: var(--on-strong);
+}
+
+.variant-option-emoji {
+  grid-row: 1 / span 3;
+  align-self: start;
+  font-size: 38px;
+  line-height: 1.1;
+}
+
+.variant-option-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 18px;
+}
+
+.variant-option-current {
+  font-weight: 500;
+  font-size: 14px;
+  opacity: 0.75;
+}
+
+.variant-option-text {
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.variant-option-meta {
+  margin-top: 4px;
+  font-size: 13.5px;
+  opacity: 0.7;
+}
+
+/* ---------- Blitz ---------- */
+
+.variant-bar {
+  flex: none;
+  padding: 10px 12px 0;
+}
+
+.blitz-bar {
+  display: grid;
+  gap: 8px;
+}
+
+/* Zeit, Punkte, Wörter und Überspringen in einer Reihe. */
+.blitz-hud {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr 52px;
+  gap: 6px;
+}
+
+.blitz-stat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 4px;
+}
+
+.blitz-stat-label {
+  font-size: 13.5px;
+  line-height: 1.2;
+}
+
+.blitz-stat strong {
+  font-weight: 800;
+  font-size: 30px;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.blitz-clock.is-urgent {
+  color: var(--wrong);
+  animation: clock-pulse 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes clock-pulse {
+  to { transform: scale(1.06); }
+}
+
+.blitz-stat.is-bumped strong {
+  animation: stat-bump 0.45s ease-out;
+}
+
+@keyframes stat-bump {
+  35% { transform: scale(1.25); }
+}
+
+.blitz-combo {
+  position: absolute;
+  top: -4px;
+  right: 2px;
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: var(--coral);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+/* Kurz aufsteigende Einblendung „+40“ oder „+20 s“. */
+.blitz-float {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 3;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--correct);
+  color: var(--on-correct);
+  font-weight: 700;
+  font-size: 17px;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: float-up 1.1s ease-out forwards;
+}
+
+@keyframes float-up {
+  0% { transform: translate(-50%, 0) scale(0.7); opacity: 0; }
+  20% { transform: translate(-50%, -14px) scale(1.1); opacity: 1; }
+  100% { transform: translate(-50%, -40px) scale(1); opacity: 0; }
+}
+
+.blitz-skip {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  border-radius: 14px;
+  background: var(--track);
+}
+
+.blitz-skip:disabled {
+  opacity: 0.4;
+}
+
+.blitz-skip .ico {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+}
+
+.blitz-meter > span {
+  background: var(--strong);
+}
+
+.blitz-meter.is-urgent > span {
+  background: var(--wrong);
+}
+
+/* Start: Karte über dem leeren Spielfeld. */
+.blitz-start-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: color-mix(in srgb, var(--page) 70%, transparent);
+}
+
+.blitz-start-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: min(330px, 100%);
+  padding: 22px;
+  border-radius: 24px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.blitz-start-title {
+  font-weight: 900;
+  font-size: 38px;
+  line-height: 1;
+}
+
+.blitz-start-text,
+.blitz-record {
+  margin: 0;
+}
+
+.blitz-start {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.blitz-record {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.blitz-record:empty {
+  display: none;
+}
+
+/* Wenig Platz über dem Spielfeld: nur Titel, Knopf und Rekord. */
+@container (max-height: 270px) {
+  .blitz-start-card { gap: 6px; padding: 14px; }
+  .blitz-start-title { font-size: 26px; }
+  .blitz-start-text { display: none; }
+}
+
+.blitz-countdown {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.blitz-countdown span {
+  font-weight: 900;
+  font-size: clamp(110px, 60cqmin, 240px);
+  line-height: 1;
+  animation: count-pop 0.85s ease-out both;
+}
+
+@keyframes count-pop {
+  0% { transform: scale(0.4); opacity: 0; }
+  25% { transform: scale(1.15); opacity: 1; }
+  70% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(0.9); opacity: 0; }
+}
+
+.blitz-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.dialog .blitz-score {
+  margin: 6px 0 0;
+}
+
+.blitz-score strong {
+  font-weight: 900;
+  font-size: 68px;
+  line-height: 1;
+}
+
+.blitz-score span {
+  margin-left: 6px;
+  font-weight: 500;
+}
+
+.dialog .blitz-rank {
+  margin: 8px 0 0;
+}
+
+.blitz-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.blitz-words li {
+  padding: 5px 10px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.blitz-words small {
+  margin-left: 5px;
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+.blitz-words .is-solved {
+  background: var(--correct);
+  color: var(--on-correct);
+}
+
+.blitz-words .is-missed {
+  text-decoration: line-through;
+}
+
+/* ---------- Andere Bildschirme ---------- */
+
+@media (max-width: 380px) {
+  .variant-badge { font-size: 13px; }
+}
+
+@media (max-height: 700px) {
+  .game-main { padding-block: 6px; }
+  .variant-bar { padding-top: 6px; }
+  .blitz-stat strong { font-size: 24px; }
+  .blitz-bar { gap: 5px; }
+}
+
+/* Handy quer: Spielfeld links, Tastatur rechts, damit beides in die geringe Höhe passt. */
+@media (orientation: landscape) and (max-height: 520px) {
+  #game-screen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "header header"
+      "main tabs"
+      "main variants"
+      "main keyboard";
+    column-gap: 14px;
+    max-width: 1000px;
+    padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
+  }
+
+  .game-header { grid-area: header; height: 46px; padding: 0; }
+  .game-title { flex-direction: row; align-items: center; gap: 12px; }
+  .mode-tabs { grid-area: tabs; margin: 0; padding: 3px; }
+  .mode-tab { min-width: 0; min-height: 32px; padding-inline: 4px; font-size: 13.5px; }
+  .variant-bar { grid-area: variants; padding: 6px 0 0; }
+  .blitz-stat strong { font-size: 20px; }
+  .blitz-skip { min-height: 38px; }
+  .game-main { grid-area: main; padding: 0 0 8px; }
+  .keyboard { grid-area: keyboard; align-self: center; padding: 8px 0; }
+  .key { height: clamp(38px, 13dvh, 56px); font-size: 17px; }
+}
+
+@media (min-width: 900px) and (min-height: 521px) {
+  .game-header { height: 74px; }
+  .game-title h1 { font-size: 28px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Die Countdown-Zahl würde sonst sofort unsichtbar (die Animation endet ausgeblendet). */
+  .blitz-countdown span { animation: none !important; }
+}

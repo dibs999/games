@@ -39,6 +39,18 @@ export function available(game) {
   return items.map((item, index) => ({ ...item, index })).filter((item) => !item.used);
 }
 
+// Dieselben Zahlen nach Plätzen: Ein Ergebnis übernimmt den Platz der zweiten Zahl, der Platz der ersten wird leer
+// (null). So springt beim Rechnen nichts umher.
+export function slots(game) {
+  const places = game.numbers.map((_, index) => index);
+  game.steps.forEach(([i, j], k) => {
+    places[places.indexOf(i)] = null;
+    places[places.indexOf(j)] = game.numbers.length + k;
+  });
+  const items = new Map(available(game).map((item) => [item.index, item]));
+  return places.map((index) => (index == null ? null : items.get(index) ?? null));
+}
+
 // Rechnet zwei Zahlen. Ergebnis: { ok: true, value } oder { ok: false, reason }.
 // Das Spiel ist gewonnen, sobald die Zielzahl dasteht.
 export function applyStep(game, i, j, op) {

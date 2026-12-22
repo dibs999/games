@@ -1,183 +1,228 @@
-/* Zahlenjagd: Zielzahl, Zahlenkacheln, Rechenarten. Farben und Grundformen kommen aus ../shared/style.css. */
+/* Zahlenjagd: Zielzahl, Rechnung, Zahlensteine, Rechenarten. Grundformen kommen aus ../shared/style.css. */
 
 .nz-board {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
-  width: min(100%, 440px);
-  max-height: 100%;
+  justify-content: center;
+  gap: clamp(8px, 2.4cqh, 20px);
+  width: min(100%, 460px);
+  height: 100%;
 }
 
+/* Die Zielzahl steht riesig direkt auf der Farbe. */
 .nz-target {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 160px;
-  padding: 8px 28px 10px;
-  border-radius: 26px;
-  background: var(--accent);
-  box-shadow: 0 5px 0 var(--accent-edge);
-  color: var(--on-accent);
 }
 
 .nz-target small {
-  font-weight: 900;
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  opacity: 0.85;
+  font-weight: 500;
+  font-size: 16px;
 }
 
 .nz-target strong {
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: clamp(44px, 12cqh, 64px);
-  line-height: 1;
-}
-
-.nz-tiles {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-}
-
-.nz-tile {
-  min-width: 68px;
-  height: 58px;
-  padding: 0 12px;
-  border-radius: 18px;
-  background: var(--surface);
-  border: 2px solid var(--line);
-  box-shadow: 0 4px 0 var(--surface-edge);
-  color: var(--text);
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 28px;
-  line-height: 1;
+  font-weight: 900;
+  font-size: clamp(72px, 30cqh, 150px);
+  line-height: 0.95;
+  letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
 }
 
-.nz-tile.is-result {
-  background: var(--grape-soft);
-  border-color: var(--grape);
+/* Die Rechnung, die gerade entsteht: erste Zahl, Rechenart, zweite Zahl. */
+.nz-sum {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  font-weight: 700;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.nz-sum span {
+  display: grid;
+  place-items: center;
+  min-width: 56px;
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 11px;
+  background: var(--strong);
+  color: var(--on-strong);
+}
+
+.nz-sum .is-op {
+  min-width: 42px;
+  padding: 0;
+}
+
+.nz-sum .is-open {
+  background: var(--track);
+  color: transparent;
+}
+
+.nz-sum .is-next {
+  box-shadow: inset 0 0 0 2.5px var(--strong);
+}
+
+.nz-tiles {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.nz-tile {
+  height: clamp(56px, 17cqh, 92px);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 800;
+  font-size: clamp(28px, 9cqh, 44px);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+  transition: transform 0.12s ease;
+}
+
+.nz-tile:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Ein Ergebnis springt kurz auf, damit man sieht, was aus den beiden Zahlen geworden ist. */
+.nz-tile.is-new {
+  animation: tile-new 0.32s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+@keyframes tile-new {
+  from { transform: scale(0.6); }
 }
 
 .nz-tile.is-selected {
-  background: var(--accent);
-  border-color: var(--accent-edge);
-  box-shadow: 0 4px 0 var(--accent-edge);
-  color: var(--on-accent);
-  transform: translateY(-2px);
+  background: var(--strong);
+  color: var(--on-strong);
 }
 
 .nz-tile.is-target {
   background: var(--correct);
-  border-color: var(--correct-edge);
-  box-shadow: 0 4px 0 var(--correct-edge);
   color: var(--on-correct);
 }
 
 .nz-tile:disabled:not(.is-target) {
-  opacity: 0.5;
-  box-shadow: none;
+  opacity: 0.55;
 }
 
 .nz-log {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 2px;
   width: 100%;
-  max-height: 22cqh;
+  min-height: 0;
   margin: 0;
   padding: 0;
   overflow-y: auto;
   list-style: none;
-  color: var(--muted);
-  font-family: var(--font);
-  font-weight: 800;
-  font-size: 15px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
-  text-align: center;
 }
 
 .nz-log .is-heading {
   margin-top: 6px;
-  color: var(--text);
-}
-
-.nz-log .is-solution {
-  color: var(--correct);
+  font-weight: 700;
 }
 
 .nz-ops {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
-  padding: 6px 12px 0;
+  padding: 4px 12px 0;
 }
 
 .nz-op {
-  height: 54px;
-  border-radius: 18px;
-  background: var(--surface);
-  border: 2px solid var(--line);
-  box-shadow: 0 4px 0 var(--surface-edge);
-  color: var(--text);
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 30px;
+  display: grid;
+  place-items: center;
+  height: 62px;
+  border-radius: 16px;
+  background: var(--track);
+  font-weight: 700;
+  font-size: 34px;
   line-height: 1;
+  touch-action: manipulation;
 }
 
+/* Eine Zahl ist gewählt: Jetzt sind die Rechenarten dran. */
+.nz-ops.is-ready .nz-op,
 .nz-op[aria-pressed="true"] {
-  background: var(--grape);
-  border-color: var(--grape);
-  box-shadow: 0 4px 0 var(--grape-edge);
-  color: #fff;
-  transform: translateY(-2px);
+  background: var(--strong);
+  color: var(--on-strong);
+}
+
+.nz-ops.has-op .nz-op:not([aria-pressed="true"]) {
+  background: var(--track);
+  color: var(--fg);
 }
 
 .nz-op:disabled {
-  opacity: 0.45;
-  box-shadow: none;
+  opacity: 0.4;
 }
 
 .nz-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  padding: 10px 12px max(12px, env(safe-area-inset-bottom));
+  padding: 8px 12px max(14px, env(safe-area-inset-bottom));
 }
 
 .nz-actions .button {
-  min-height: 46px;
+  min-height: 48px;
   padding: 0 6px;
   font-size: 15px;
 }
 
-.nz-actions .button.is-armed {
-  background: var(--accent);
-  color: var(--on-accent);
-  box-shadow: 0 4px 0 var(--accent-edge);
+.nz-actions .button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.nz-actions .button.is-armed,
+.nz-actions .button.is-go {
+  background: var(--strong);
+  color: var(--on-strong);
 }
 
 @media (max-height: 700px) {
-  .nz-board { gap: 10px; }
-  .nz-tile { height: 52px; font-size: 25px; }
-  .nz-op { height: 46px; font-size: 26px; }
-  .nz-actions .button { min-height: 42px; }
+  .nz-op { height: 52px; font-size: 29px; }
+  .nz-actions .button { min-height: 44px; }
+}
+
+@media (min-width: 900px) and (min-height: 521px) {
+  .nz-board { width: min(100%, 580px); }
+  .nz-target strong { font-size: clamp(110px, 30cqh, 220px); }
+  .nz-ops { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 26px; padding: 0; }
+  .nz-op { height: clamp(80px, 15dvh, 124px); font-size: 50px; }
+  .nz-actions { padding: 8px 0 0; }
 }
 
 @media (orientation: landscape) and (max-height: 520px) {
-  .nz-board { gap: 8px; }
-  .nz-target { min-width: 120px; padding: 4px 20px 6px; }
-  .nz-target strong { font-size: 40px; }
-  .nz-tile { min-width: 56px; height: 44px; font-size: 22px; }
-  .nz-op { height: 40px; font-size: 22px; }
-  .nz-ops { padding-inline: 0; }
-  .nz-actions { padding: 8px 0 8px; }
-  .nz-actions .button { min-height: 38px; font-size: 13px; }
-  .nz-log { max-height: 26cqh; font-size: 13px; }
+  .nz-ops { margin-top: 10px; padding: 0; }
+  .nz-op { height: 50px; }
+  .nz-actions { padding: 8px 0 0; }
+  .nz-target strong { font-size: 24cqh; }
+  .nz-target small { display: none; }
+  .nz-tile { height: 18cqh; font-size: 11cqh; }
+}
+
+/* Leerer Platz einer verrechneten Zahl. */
+.nz-tiles > span {
+  border-radius: 18px;
+  background: var(--track);
+  opacity: 0.5;
+}
+
+/* Platz für die ersten Rechenschritte freihalten, damit die Zahlen beim Rechnen nicht wandern. */
+@media (min-height: 701px) {
+  .nz-log { min-height: 74px; }
 }

@@ -1,14 +1,17 @@
-// Kreuzworträtsel: Oberfläche. Rätsel und Wörter stehen in logic.js und words.js, Spielstand in data.js.
+// Kreuzworträtsel: Oberfläche. Rätsel und Wörter stehen in logic.js und words.js, Spielstand in data.js,
+// das Verhalten von Markierung und Eingabe in cursor.js.
 
 import { DIFFICULTY_KEYS, dailyPuzzle, generatePuzzle, normalizeLetter } from './logic.js';
 import {
   newGame,
   randomGameId,
   puzzleOf,
-  setLetter,
   clearCell,
-  isWrong,
+  revealLetter,
+  isLocked,
+  isMarkedWrong,
   wordDone,
+  wordFull,
   recordCrosswordWin,
   crosswordAchievements,
   unlockCrosswordAchievements,
@@ -22,6 +25,8 @@ import {
   solvedRanking,
   rankOf,
 } from './data.js';
+import { enterWord, eraseBack, firstCursor, moveCursor, neighborWord, tapCell, turn, typeLetter, wordAt } from './cursor.js';
+import { bindKeys } from '../shared/keys.js';
 import { LEVEL_NAME } from '../shared/puzzle-stats.js';
 import { berlinDayKey, puzzleNumber, secondsUntilBerlinMidnight } from '../shared/day.js';
 import { burstConfetti } from '../shared/fx.js';
@@ -39,7 +44,7 @@ import {
   onConflictMerged,
 } from '../shared/store.js';
 import { playTap, playPlace, playUnitDone, playInvalid, playWin } from '../shared/sound.js';
-import { $, el, wait, fillAvatar, openDialog, createToaster, clearToasts, bindDialogs, shareResult } from '../shared/ui.js';
+import { $, el, wait, fillAvatar, openDialog, createToaster, clearToasts, bindDialogs, releaseFocusAfterTap, shareResult } from '../shared/ui.js';
 import { initSettings } from '../shared/settings.js';
 import { loadProfile, lastProfileId } from '../shared/session.js';
 import { renderBadgePanel, showStatsTab, renderRankingRows, statBox } from '../shared/puzzle-ui.js';
@@ -54,14 +59,11 @@ import {
 const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const PRAISE = ['Gelöst!', 'Wortgewandt!', 'Stark!', 'Rätselprofi!', 'Geschafft!'];
 const PERSIST_DELAY = 1500;
-const ACROSS = 0;
-const DOWN = 1;
 const DIR_NAME = ['waagerecht', 'senkrecht'];
-const DIR_ARROW = ['→', '↓'];
 const KEY_ROWS = [
   ['Q', 'W', 'E', 'R', 'T', 'Z', 'U', 'I', 'O', 'P', 'Ü'],
   ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', 'Ö', 'Ä'],
-  ['DIR', 'Y', 'X', 'C', 'V', 'B', 'N', 'M', 'BACKSPACE'],
+  ['HINT', 'Y', 'X', 'C', 'V', 'B', 'N', 'M', 'BACKSPACE'],
 ];
 
 // Die Abzeichen in der Ansicht, nach Thema gruppiert.
@@ -85,9 +87,11 @@ const els = {
   srStatus: $('sr-status'),
   time: $('puzzle-time'),
   level: $('puzzle-level'),
+  words: $('puzzle-words'),
   mistakes: $('puzzle-mistakes'),
   clueMeta: $('clue-meta'),
   clueBody: $('clue-body'),
+  cluePanel: $('clue-panel'),
   cluesDialog: $('clues-dialog'),
   statsDialog: $('stats-dialog'),
   rankingDialog: $('ranking-dialog'),
@@ -95,6 +99,7 @@ const els = {
   rankingLevels: $('ranking-levels'),
   settingsDialog: $('settings-dialog'),
   showErrors: $('show-errors'),
+  autoNext: $('auto-next'),
   highContrast: $('high-contrast'),
   soundToggle: $('sound-toggle'),
   themeSelect: $('theme-select'),
@@ -105,8 +110,10 @@ const state = {
   profiles: [], // alle Profile, nur für die Rangliste
   today: berlinDayKey(),
   mode: 'daily', // 'daily' | 'easy' | 'medium' | 'hard'
-  selected: null, // markiertes Feld
-  dir: ACROSS, // Richtung des markierten Wortes
+  cursor: null, // Markierung, siehe cursor.js
+  lastTap: null, // zuletzt angetipptes Feld (nochmal antippen dreht die Richtung)
+  lastTypedAt: 0,
+  fullNoticed: '', // Rätsel, bei dem schon gemeldet wurde, dass alles voll, aber nicht alles richtig ist
   clockAt: 0,
   clockTimer: null,
   persistTimer: null,
@@ -278,7 +285,8 @@ async function setMode(mode) {
   const token = ++state.modeToken;
   tickClock();
   state.mode = mode;
-  state.selected = null;
+  state.cursor = null;
+  state.lastTap = null;
   clearToasts();
   if (mode === 'daily') ensureDaily();
   else if (!crossword().games[mode] || crossword().games[mode].status === 'won') {
@@ -303,96 +311,54 @@ function startNewRound() {
   setMode(state.mode);
 }
 
-// Die erste noch nicht fertige Aufgabe markieren.
-function selectStart() {
-  const game = currentGame();
-  const puzzle = puzzleOf(game);
-  const word = puzzle.words.find((w) => !wordDone(game, w)) || puzzle.words[0];
-  selectWord(word);
+// Wie Eingabe und Markierung sich verhalten sollen (Einstellungen des Profils).
+function options() {
+  const { showErrors, autoNext } = crossword().settings;
+  return { showErrors, autoNext };
 }
 
-function selectWord(word) {
-  const game = currentGame();
-  state.dir = word.dir;
-  state.selected = word.cells.find((i) => game.entries[i] === '.') ?? word.cells[0];
+function selectStart() {
+  state.cursor = firstCursor(currentGame(), options());
+  state.lastTap = null;
+}
+
+function setCursor(cursor) {
+  state.cursor = cursor;
+  renderBoard();
+  renderClue();
 }
 
 function activeWord() {
-  if (state.selected == null) return null;
-  const puzzle = currentPuzzle();
-  const cw = puzzle.cellWords[state.selected];
-  const position = cw[state.dir] >= 0 ? cw[state.dir] : cw[1 - state.dir];
-  return position >= 0 ? puzzle.words[position] : null;
+  return state.cursor ? wordAt(currentGame(), state.cursor) : null;
 }
 
-function selectCell(i, { tapped = false } = {}) {
-  if (!state.profile || state.creating) return;
-  const puzzle = currentPuzzle();
-  if (puzzle.solution[i] === '.') return;
-  const cw = puzzle.cellWords[i];
-  if (tapped && i === state.selected && cw[ACROSS] >= 0 && cw[DOWN] >= 0) {
-    // Dasselbe Feld nochmal: Richtung wechseln.
-    state.dir = 1 - state.dir;
-  } else {
-    state.selected = i;
-    if (cw[state.dir] < 0) state.dir = 1 - state.dir;
-  }
-  renderBoard();
-  renderClue();
+const ready = () => Boolean(state.profile && !state.creating && state.cursor);
+
+function selectCell(i) {
+  if (!ready()) return;
+  const cursor = tapCell(currentGame(), state.cursor, i, { ...options(), lastTap: state.lastTap });
+  state.lastTap = i;
+  setCursor(cursor);
+}
+
+function selectWord(word) {
+  state.lastTap = null;
+  setCursor(enterWord(currentGame(), word, options()));
 }
 
 function toggleDirection() {
-  if (state.selected == null) return;
-  const cw = currentPuzzle().cellWords[state.selected];
-  if (cw[ACROSS] >= 0 && cw[DOWN] >= 0) state.dir = 1 - state.dir;
-  renderBoard();
-  renderClue();
+  if (ready()) setCursor(turn(currentGame(), state.cursor));
 }
 
-// Zum nächsten (delta = 1) oder vorherigen Hinweis springen; fertige Wörter werden übersprungen.
+// Zum nächsten (delta = 1) oder vorherigen offenen Hinweis; fertige Wörter werden übersprungen.
 function stepClue(delta) {
-  if (!state.profile || state.creating) return;
-  const game = currentGame();
-  const { words } = currentPuzzle();
-  const current = activeWord();
-  const start = current ? words.indexOf(current) : -1;
-  const allDone = words.every((w) => wordDone(game, w));
-  for (let step = 1; step <= words.length; step++) {
-    const word = words[(((start + delta * step) % words.length) + words.length) % words.length];
-    if (allDone || !wordDone(game, word)) {
-      selectWord(word);
-      break;
-    }
-  }
-  renderBoard();
-  renderClue();
+  if (ready()) selectWord(neighborWord(currentGame(), activeWord(), delta, options()));
 }
 
 function moveSelection(dx, dy) {
-  if (!state.profile || state.creating) return;
-  const puzzle = currentPuzzle();
-  if (state.selected == null) {
-    selectStart();
-    renderBoard();
-    renderClue();
-    return;
-  }
-  let r = Math.floor(state.selected / puzzle.w);
-  let c = state.selected % puzzle.w;
-  // Leere Felder überspringen, bis wieder ein Wortfeld kommt.
-  for (;;) {
-    r += dy;
-    c += dx;
-    if (r < 0 || c < 0 || r >= puzzle.h || c >= puzzle.w) return;
-    if (puzzle.solution[r * puzzle.w + c] !== '.') break;
-  }
-  const i = r * puzzle.w + c;
-  state.selected = i;
-  const cw = puzzle.cellWords[i];
-  const wanted = dx !== 0 ? ACROSS : DOWN;
-  state.dir = cw[wanted] >= 0 ? wanted : 1 - wanted;
-  renderBoard();
-  renderClue();
+  if (!ready()) return;
+  state.lastTap = null;
+  setCursor(moveCursor(currentGame(), state.cursor, dx, dy));
 }
 
 // ---------- Zeichnen ----------
@@ -412,6 +378,7 @@ function buildBoard() {
     cell.style.setProperty('--d', Math.floor(i / puzzle.w) + (i % puzzle.w));
     if (puzzle.numbers[i]) cell.append(el('span', 'cw-num', String(puzzle.numbers[i])));
     cell.append(el('span', 'cw-letter'));
+    cell.tabIndex = -1;
     cells.push(cell);
   }
   els.board.style.setProperty('--w', puzzle.w);
@@ -429,21 +396,44 @@ function renderBoard() {
   if (key !== state.builtKey) buildBoard();
   const word = activeWord();
   const inWord = new Set(word ? word.cells : []);
-  const showErrors = crossword().settings.showErrors;
+  const { showErrors } = crossword().settings;
+  const selected = game.status === 'playing' ? state.cursor?.cell : null;
   els.board.classList.toggle('is-won', game.status === 'won');
   for (const cell of els.board.children) {
     if (!cell.dataset.i) continue;
     const i = Number(cell.dataset.i);
     const letter = game.entries[i] === '.' ? '' : game.entries[i];
-    cell.lastChild.textContent = letter;
-    cell.classList.toggle('is-selected', i === state.selected);
-    cell.classList.toggle('is-word', i !== state.selected && inWord.has(i));
-    cell.classList.toggle('is-wrong', showErrors && isWrong(game, i));
+    cell.querySelector('.cw-letter').textContent = letter;
+    const locked = showErrors && isLocked(game, i);
+    const wrong = showErrors && isMarkedWrong(game, i);
+    cell.classList.toggle('is-selected', i === selected);
+    cell.classList.toggle('is-word', selected != null && i !== selected && inWord.has(i));
+    cell.classList.toggle('is-done', locked);
+    cell.classList.toggle('is-wrong', wrong);
+    cell.tabIndex = i === selected ? 0 : -1;
     const row = Math.floor(i / puzzle.w) + 1;
     const col = (i % puzzle.w) + 1;
     const number = puzzle.numbers[i] ? `, Nummer ${puzzle.numbers[i]}` : '';
-    cell.setAttribute('aria-label', `Zeile ${row}, Spalte ${col}${number}: ${letter || 'leer'}`);
+    const note = locked ? ', fertig' : wrong ? ', falsch' : '';
+    cell.setAttribute('aria-label', `Zeile ${row}, Spalte ${col}${number}: ${letter || 'leer'}${note}`);
   }
+  // Liegt der Fokus im Gitter, wandert er mit der Markierung mit.
+  if (selected != null && els.board.contains(document.activeElement)) {
+    els.board.querySelector(`[data-i="${selected}"]`)?.focus({ preventScroll: true });
+  }
+}
+
+// Kurze Rückmeldung auf einzelnen Feldern (Klassen fx-… in crossword.css).
+function flash(cells, name) {
+  cells.forEach((i, k) => {
+    const cell = els.board.querySelector(`[data-i="${i}"]`);
+    if (!cell) return;
+    cell.classList.remove('fx-done', 'fx-wrong', 'fx-echo');
+    void cell.offsetWidth;
+    cell.style.setProperty('--k', k);
+    cell.classList.add(name);
+    setTimeout(() => cell.classList.remove(name), 500 + k * 40);
+  });
 }
 
 function renderClue() {
@@ -453,21 +443,21 @@ function renderClue() {
     els.clueBody.textContent = state.creating ? 'Rätsel wird erstellt …' : 'Tippe ein Feld an';
     return;
   }
-  els.clueMeta.textContent = `${word.n} ${DIR_NAME[word.dir]} ${DIR_ARROW[word.dir]} · ${word.len} Buchstaben`;
+  els.clueMeta.textContent = `${word.n} ${DIR_NAME[word.dir]}, ${word.len} Buchstaben`;
   els.clueBody.textContent = word.clue;
-  const dirKey = els.keyboard.querySelector('[data-key="DIR"]');
-  if (dirKey) {
-    dirKey.textContent = DIR_ARROW[state.dir];
-    dirKey.setAttribute('aria-label', `Richtung ${DIR_NAME[state.dir]}, tippen zum Wechseln`);
-  }
+  $('clue-text').setAttribute('aria-label', `${els.clueMeta.textContent}: ${word.clue}. Alle Hinweise anzeigen`);
+  renderClueLists(els.cluePanel, word);
 }
 
 function renderInfo() {
   const game = state.profile && currentGame();
   if (!game) return;
   els.time.textContent = formatTime(game.time);
-  els.mistakes.textContent = game.mistakes;
-  els.mistakes.parentElement.classList.toggle('has-mistakes', game.mistakes > 0);
+  const { words } = puzzleOf(game);
+  const { showErrors } = crossword().settings;
+  els.words.textContent = `${words.filter((word) => (showErrors ? wordDone : wordFull)(game, word)).length}/${words.length}`;
+  // Ohne Fehleranzeige bleibt auch die Zahl der Fehler bis zum Schluss geheim.
+  els.mistakes.textContent = game.mistakes > 0 && (showErrors || game.status === 'won') ? ` · ${game.mistakes} Fehler` : 'Wörter';
   const level = LEVEL_NAME[game.difficulty];
   els.level.textContent = state.mode === 'daily' ? `Heute · ${level}` : level;
 }
@@ -492,9 +482,10 @@ function buildKeyboard() {
       const button = el('button', 'key');
       button.type = 'button';
       button.dataset.key = key;
-      if (key === 'DIR') {
+      if (key === 'HINT') {
         button.classList.add('key-wide');
-        button.textContent = DIR_ARROW[ACROSS];
+        button.textContent = 'Tipp';
+        button.setAttribute('aria-label', 'Tipp: richtigen Buchstaben zeigen, zählt als ein Fehler');
       } else if (key === 'BACKSPACE') {
         button.classList.add('key-wide');
         button.setAttribute('aria-label', 'Löschen');
@@ -516,71 +507,95 @@ function inputBlocked() {
   return !state.profile || state.busy || state.creating || currentGame().status !== 'playing';
 }
 
-// Nach einem Buchstaben zum nächsten leeren Feld des Wortes, sonst zum nächsten Feld.
-function advance() {
-  const word = activeWord();
-  if (!word) return;
+function inputLetter(letter) {
+  if (inputBlocked() || !state.cursor) return;
   const game = currentGame();
-  const position = word.cells.indexOf(state.selected);
-  const next = word.cells.slice(position + 1).find((i) => game.entries[i] === '.') ?? word.cells[position + 1];
-  if (next != null) state.selected = next;
-  else if (wordDone(game, word)) stepClue(1);
+  const now = performance.now();
+  const result = typeLetter(game, state.cursor, letter, { ...options(), sinceLast: now - state.lastTypedAt });
+  state.lastTypedAt = now;
+  state.lastTap = null;
+  state.cursor = result.cursor;
+  if (result.kind === 'blocked') {
+    playInvalid();
+    flash([result.cell], 'fx-wrong');
+    return;
+  }
+  if (result.kind === 'echo') {
+    playTap();
+    flash([result.cell], 'fx-echo');
+    return;
+  }
+  afterChange(result, letter);
 }
 
-function inputLetter(letter) {
-  if (inputBlocked() || state.selected == null) return;
+// Ein Buchstabe steht neu im Gitter: Klang, Rückmeldung, Speichern, vielleicht der Sieg.
+function afterChange({ cell, completed, failed }, letter) {
   const game = currentGame();
-  const i = state.selected;
-  const word = activeWord();
-  const wasDone = word ? wordDone(game, word) : false;
-  const changed = setLetter(game, i, letter);
-  if (changed) {
-    const showErrors = crossword().settings.showErrors;
-    const puzzle = currentPuzzle();
-    const wrong = letter !== puzzle.solution[i];
-    // Ohne Fehleranzeige verrät auch der Klang nicht, ob der Buchstabe stimmt.
-    if (wrong && showErrors) playInvalid();
-    else if (game.status === 'won') {
-      // Beim Sieg spielt der Jubel statt des einzelnen Klangs.
-    } else if (!wasDone && word && wordDone(game, word)) playUnitDone();
-    else if (wrong) playTap();
-    else playPlace((letter.charCodeAt(0) % 9) + 1);
-    if (game.status === 'won') {
-      onWin(game);
-      return;
-    }
-    schedulePersist();
+  const { showErrors } = crossword().settings;
+  if (game.status === 'won') {
+    onWin(game);
+    return;
   }
-  advance();
+  if (failed.length > 0) playInvalid();
+  else if (completed.length > 0 && showErrors) playUnitDone();
+  else playPlace((letter.charCodeAt(0) % 9) + 1);
+  schedulePersist();
   renderBoard();
   renderClue();
   renderInfo();
+  for (const word of failed) flash(word.cells.filter((i) => isMarkedWrong(game, i)), 'fx-wrong');
+  if (showErrors) for (const word of completed) flash(word.cells, 'fx-done');
+  else flash([cell], 'fx-echo');
+  if (completed.length > 0) els.srStatus.textContent = `${completed.map((word) => word.answer).join(', ')} ${showErrors ? 'fertig' : 'eingetragen'}`;
+  // Ohne Fehleranzeige: Bescheid geben, wenn alles voll ist, aber noch etwas nicht stimmt.
+  if (!showErrors && !puzzleOf(game).words.some((word) => !wordFull(game, word)) && state.fullNoticed !== game.id) {
+    state.fullNoticed = game.id;
+    toast('Alles ausgefüllt, aber noch nicht alles richtig', 3200);
+  }
 }
 
 function backspace() {
-  if (inputBlocked() || state.selected == null) return;
-  const game = currentGame();
-  if (game.entries[state.selected] === '.') {
-    // Leeres Feld: ein Feld zurück und dort löschen.
-    const word = activeWord();
-    const position = word ? word.cells.indexOf(state.selected) : -1;
-    if (position > 0) state.selected = word.cells[position - 1];
-  }
-  if (clearCell(game, state.selected)) {
+  if (inputBlocked() || !state.cursor) return;
+  const { cursor, erased } = eraseBack(currentGame(), state.cursor, options());
+  if (erased != null) {
     playTap();
     schedulePersist();
   }
-  renderBoard();
-  renderClue();
+  state.lastTap = null;
+  setCursor(cursor);
+  renderInfo();
 }
 
 function clearCurrent() {
-  if (inputBlocked() || state.selected == null) return;
-  if (clearCell(currentGame(), state.selected)) {
-    playTap();
-    schedulePersist();
-    renderBoard();
+  if (inputBlocked() || !state.cursor) return;
+  const game = currentGame();
+  const i = state.cursor.cell;
+  if ((crossword().settings.showErrors && isLocked(game, i)) || !clearCell(game, i)) return;
+  playTap();
+  schedulePersist();
+  setCursor({ ...state.cursor, overwrite: false, passed: [] });
+  renderInfo();
+}
+
+// Den richtigen Buchstaben im markierten Feld zeigen (zählt als ein Fehler).
+function useHint() {
+  if (inputBlocked() || !state.cursor) return;
+  const game = currentGame();
+  const { cell } = state.cursor;
+  const letter = currentPuzzle().solution[cell];
+  const word = activeWord();
+  if (!revealLetter(game, cell)) {
+    toast('Dieser Buchstabe stimmt schon', 1400);
+    return;
   }
+  const completed = currentPuzzle().cellWords[cell].filter((p) => p >= 0).map((p) => currentPuzzle().words[p]).filter((w) => wordDone(game, w));
+  if (game.status === 'playing') {
+    const next = wordFull(game, word) && options().autoNext ? neighborWord(game, word, 1, options()) : word;
+    state.cursor = enterWord(game, next, options());
+  }
+  state.lastTap = null;
+  afterChange({ cell, completed, failed: [] }, letter);
+  flash([cell], 'fx-echo');
 }
 
 // ---------- Sieg ----------
@@ -614,34 +629,53 @@ async function onWin(game) {
 
 // ---------- Hinweise, Statistik, Teilen ----------
 
-function renderClueList() {
+// Füllt die beiden Listen (waagerecht, senkrecht) in einem Bereich: im Dialog oder am Desktop neben dem Gitter.
+function renderClueLists(root, current) {
   const game = currentGame();
   const puzzle = currentPuzzle();
-  const current = activeWord();
-  const fill = (listEl, words) => {
-    listEl.replaceChildren(
-      ...words.map((word) => {
-        const li = el('li');
-        const button = el('button', 'clue-item');
-        button.type = 'button';
-        button.dataset.word = puzzle.words.indexOf(word);
-        button.classList.toggle('is-current', word === current);
-        button.classList.toggle('is-done', wordDone(game, word));
-        button.append(el('span', 'clue-num', String(word.n)), el('span', 'clue-text', word.clue), el('span', 'clue-len', `${word.len}`));
-        button.setAttribute('aria-label', `${word.n} ${DIR_NAME[word.dir]}, ${word.len} Buchstaben: ${word.clue}`);
-        li.append(button);
-        return li;
-      }),
-    );
-  };
-  fill($('clues-across'), puzzle.across);
-  fill($('clues-down'), puzzle.down);
+  const done = crossword().settings.showErrors ? wordDone : wordFull;
+  const crossing = state.cursor ? puzzle.cellWords[state.cursor.cell].map((p) => puzzle.words[p]) : [];
+  for (const list of root.querySelectorAll('[data-clues]')) {
+    const words = puzzle[list.dataset.clues];
+    const key = `${game.id}|${words.length}`;
+    if (list.dataset.key !== key) {
+      list.dataset.key = key;
+      list.replaceChildren(
+        ...words.map((word) => {
+          const li = el('li');
+          const button = el('button', 'clue-item');
+          button.type = 'button';
+          button.dataset.word = puzzle.words.indexOf(word);
+          button.append(el('span', 'clue-num', String(word.n)), el('span', 'clue-text', word.clue), el('span', 'clue-len', `${word.len}`));
+          button.setAttribute('aria-label', `${word.n} ${DIR_NAME[word.dir]}, ${word.len} Buchstaben: ${word.clue}`);
+          li.append(button);
+          return li;
+        }),
+      );
+    }
+    words.forEach((word, k) => {
+      const button = list.children[k].firstChild;
+      const isCurrent = word === current;
+      button.classList.toggle('is-done', done(game, word));
+      button.classList.toggle('is-crossing', !isCurrent && crossing.includes(word));
+      if (isCurrent && !button.classList.contains('is-current')) revealInPanel(root, button);
+      button.classList.toggle('is-current', isCurrent);
+    });
+  }
+}
+
+// Den aktuellen Hinweis in der Liste neben dem Gitter in Sicht holen, ohne die Seite zu bewegen.
+function revealInPanel(root, button) {
+  if (root !== els.cluePanel || !root.clientHeight) return;
+  const box = root.getBoundingClientRect();
+  const item = button.getBoundingClientRect();
+  if (item.top < box.top + 40 || item.bottom > box.bottom) root.scrollTop += item.top - box.top - box.height / 3;
 }
 
 function openClues() {
   if (!state.profile || state.creating) return;
   tickClock();
-  renderClueList();
+  renderClueLists(els.cluesDialog, activeWord());
   openDialog(els.cluesDialog);
 }
 
@@ -847,7 +881,7 @@ function applyProfileUpdate(beforeId) {
   ensureDaily();
   if (state.mode !== 'daily' && !crossword().games[state.mode]) ensureLevel(state.mode);
   // Ein anderes Rätsel als vorher: Markierung neu setzen.
-  if (currentGame().id !== beforeId || state.selected == null) selectStart();
+  if (currentGame().id !== beforeId || !state.cursor) selectStart();
   if (state.busy) return;
   renderAll();
 }
@@ -877,6 +911,20 @@ async function refreshFromCloud() {
 
 // ---------- Ereignisse ----------
 
+// Knapp neben ein Feld getippt (in schweren Rätseln sind sie klein): das nächstgelegene nehmen.
+function selectNearest(event) {
+  if (!ready()) return;
+  let best = null;
+  for (const cell of els.board.querySelectorAll('.cw-cell')) {
+    const box = cell.getBoundingClientRect();
+    const dx = Math.max(box.left - event.clientX, 0, event.clientX - box.right);
+    const dy = Math.max(box.top - event.clientY, 0, event.clientY - box.bottom);
+    const distance = Math.hypot(dx, dy);
+    if (distance <= box.width * 0.6 && (!best || distance < best.distance)) best = { cell, distance };
+  }
+  if (best) selectCell(Number(best.cell.dataset.i));
+}
+
 function bindEvents() {
   const openBaseSettings = initSettings({
     dialog: els.settingsDialog,
@@ -886,15 +934,22 @@ function bindEvents() {
   });
   const openSettings = () => {
     els.showErrors.checked = crossword().settings.showErrors;
+    els.autoNext.checked = crossword().settings.autoNext;
     openBaseSettings();
   };
   els.showErrors.addEventListener('change', () => {
     crossword().settings.showErrors = els.showErrors.checked;
     schedulePersist();
-    renderBoard();
+    setCursor({ ...state.cursor, passed: [], trail: [] });
+    renderInfo();
+  });
+  els.autoNext.addEventListener('change', () => {
+    crossword().settings.autoNext = els.autoNext.checked;
+    schedulePersist();
   });
   initBadgePopup();
   bindDialogs();
+  releaseFocusAfterTap(els.gameScreen);
 
   els.switchProfile.addEventListener('click', async () => {
     tickClock();
@@ -912,27 +967,25 @@ function bindEvents() {
 
   els.board.addEventListener('click', (event) => {
     const cell = event.target.closest('.cw-cell');
-    if (cell) selectCell(Number(cell.dataset.i), { tapped: true });
+    if (cell) selectCell(Number(cell.dataset.i));
+    else selectNearest(event);
   });
-  els.keyboard.addEventListener('click', (event) => {
-    const key = event.target.closest('.key');
-    if (!key) return;
+  bindKeys(els.keyboard, '.key', (key) => {
     const value = key.dataset.key;
-    if (value === 'DIR') toggleDirection();
+    if (value === 'HINT') useHint();
     else if (value === 'BACKSPACE') backspace();
     else inputLetter(value);
   });
+  $('hint-wide').addEventListener('click', useHint);
   $('clue-prev').addEventListener('click', () => stepClue(-1));
   $('clue-next').addEventListener('click', () => stepClue(1));
   $('clue-text').addEventListener('click', openClues);
-  for (const list of [$('clues-across'), $('clues-down')]) {
-    list.addEventListener('click', (event) => {
+  for (const root of [els.cluePanel, els.cluesDialog]) {
+    root.addEventListener('click', (event) => {
       const item = event.target.closest('.clue-item');
       if (!item) return;
+      if (els.cluesDialog.open) els.cluesDialog.close();
       selectWord(currentPuzzle().words[Number(item.dataset.word)]);
-      els.cluesDialog.close();
-      renderBoard();
-      renderClue();
     });
   }
 
@@ -947,7 +1000,7 @@ function bindEvents() {
     }
     if (els.gameScreen.hidden || document.querySelector('dialog[open]')) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    const onOtherControl = event.target instanceof HTMLElement && event.target.closest('button') && !event.target.closest('.cw-cell, .key');
+    const onOtherControl = event.target instanceof HTMLElement && event.target.closest('button, a') && !event.target.closest('.cw-cell, .key');
     const arrows = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
     if (event.key === 'Backspace') {
       event.preventDefault();
@@ -963,7 +1016,8 @@ function bindEvents() {
       event.preventDefault();
       toggleDirection();
     } else if (event.key === 'Tab' || event.key === 'Enter') {
-      if (onOtherControl && event.key === 'Enter') return;
+      // Auf anderen Knöpfen bleibt es bei der gewohnten Bedeutung, damit man mit Tab überall hinkommt.
+      if (onOtherControl) return;
       event.preventDefault();
       stepClue(event.shiftKey ? -1 : 1);
     } else if (event.key === 'ß') {

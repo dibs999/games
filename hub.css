@@ -1,0 +1,307 @@
+/* Startseite: Tagesstand und die fünf Spiele als Farbflächen. */
+
+#games-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: max(18px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom));
+}
+
+.games-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px;
+}
+
+.games-top .profile-chip {
+  flex: none;
+  max-width: 45%;
+}
+
+.games-top h1 {
+  margin: 0;
+  font-weight: 900;
+  font-size: clamp(26px, 7.8vw, 52px);
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+}
+
+/* ---------- Der Tag ---------- */
+
+.today {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 18px;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--fg) 11%, var(--ink)); /* hell: schwarz, dunkel: etwas heller als die Seite */
+  color: #ffffff;
+}
+
+.today p {
+  margin: 0;
+}
+
+.today-streak {
+  flex: none;
+  font-size: 14px;
+  line-height: 1.15;
+}
+
+.today-streak strong {
+  display: block;
+  font-weight: 900;
+  font-size: 50px;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+}
+
+.today-body {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Ein Feld je Spiel, in seiner Farbe gefüllt, sobald das Tagesrätsel erledigt ist. */
+.today-games {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  margin: 0 0 9px;
+  padding: 0;
+  list-style: none;
+}
+
+.today-games li {
+  height: 16px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--color) 24%, #17161f);
+}
+
+.today-games li.is-done {
+  background: var(--color);
+}
+
+.today-text {
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+/* ---------- Spiele ---------- */
+
+[data-game="wordle"] { --color: var(--lilac); }
+[data-game="sudoku"] { --color: var(--blue); }
+[data-game="crossword"] { --color: var(--yellow); }
+[data-game="numbers"] { --color: var(--coral); }
+[data-game="suika"] { --color: var(--mint); }
+
+.game-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.game-list > li:first-child {
+  grid-column: 1 / -1;
+}
+
+.game-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: clamp(178px, 25dvh, 230px);
+  overflow: hidden;
+  border-radius: 24px;
+  background: var(--color);
+  color: var(--ink);
+  text-decoration: none;
+  transition: transform 0.15s ease;
+}
+
+.game-list > li:first-child .game-card {
+  height: clamp(150px, 21dvh, 210px);
+}
+
+.game-card:active {
+  transform: scale(0.98);
+}
+
+.game-card:focus-visible {
+  outline-color: var(--fg);
+}
+
+.game-art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.game-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px;
+}
+
+.game-name {
+  font-weight: 800;
+  font-size: clamp(14.5px, 4.15vw, 26px); /* „Kreuzworträtsel“ muss in eine halbe Handybreite passen */
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.game-text {
+  display: none;
+}
+
+.game-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin-top: 3px;
+  font-size: 14.5px;
+  line-height: 1.25;
+}
+
+.game-state.is-win {
+  font-weight: 700;
+}
+
+.games-badges {
+  margin: 0;
+  padding: 0 4px;
+  color: var(--fg-soft);
+  font-size: 15px;
+}
+
+@media (max-width: 759px) {
+  .game-list > li:first-child .game-name { font-size: 22px; }
+}
+
+/* ---------- Bilder ---------- */
+
+.art {
+  position: absolute;
+  --s: 44px;
+}
+
+span.art {
+  display: grid;
+  grid-template-columns: repeat(var(--n), var(--s));
+  grid-auto-rows: var(--s);
+  gap: 4px;
+}
+
+.art i {
+  display: grid;
+  place-items: center;
+  border-radius: 16%;
+  background: #ffffff;
+  color: var(--ink);
+  font-style: normal;
+  font-weight: 800;
+  font-size: calc(var(--s) * 0.58);
+  line-height: 1;
+}
+
+.art .is-void { visibility: hidden; }
+.art .is-correct { background: #178a50; color: #ffffff; }
+.art .is-present { background: #ffc21a; }
+.art .is-absent { background: #55536a; color: #ffffff; }
+
+/* Die Wordle-Reihe läuft rechts aus der Kachel hinaus. */
+.art-wordle {
+  --s: clamp(60px, 19vw, 104px);
+  top: 16px;
+  left: 16px;
+}
+
+.art-sudoku {
+  --s: clamp(44px, 13vw, 66px);
+  top: -26px;
+  right: -14px;
+  gap: 2px !important;
+  padding: 3px;
+  background: var(--ink);
+  border-radius: 12px;
+}
+
+.art-sudoku i { border-radius: 0; font-weight: 700; }
+.art-sudoku .is-user { color: #1f4fc4; font-weight: 500; }
+.art .is-pick { background: #2457d6; color: #ffffff; }
+.art .is-word { background: #d3e2ff; }
+
+.art-crossword {
+  --s: clamp(32px, 9.4vw, 50px);
+  top: 16px;
+  left: 16px;
+  gap: 1.5px !important;
+}
+
+.art-crossword i {
+  border-radius: 0;
+  box-shadow: 0 0 0 1.5px var(--ink);
+  font-weight: 600;
+}
+
+.art-numbers {
+  --s: clamp(46px, 14vw, 78px);
+  top: 16px;
+  left: 14px;
+  display: flex !important;
+  align-items: center;
+}
+
+.art-numbers i { width: var(--s); height: calc(var(--s) * 1.25); border-radius: 14px; }
+.art-numbers .is-op { width: auto; padding: 0 3px; background: none; }
+
+.art-suika {
+  top: 0;
+  right: 0;
+  width: 100%;
+  height: auto;
+}
+
+/* ---------- Breite Bildschirme: zwei Reihen, Wordle doppelt so breit ---------- */
+
+@media (min-width: 760px) {
+  #games-screen {
+    gap: 16px;
+    padding-inline: 28px;
+  }
+
+  .games-top { padding: 14px 4px 10px; }
+  .today { padding: 20px 26px; gap: 34px; }
+  .today-streak { font-size: 16px; }
+  .today-streak strong { font-size: 72px; }
+  .today-games li { height: 26px; border-radius: 7px; }
+  .today-text { font-size: 16px; }
+
+  .game-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .game-list > li:first-child { grid-column: span 2; }
+
+  .game-card,
+  .game-list > li:first-child .game-card { height: clamp(230px, 32dvh, 320px); }
+
+  .game-body { padding: 20px 22px; }
+  .game-status { font-size: 16px; }
+
+  .art-wordle { --s: clamp(80px, 11.4vw, 140px); top: 22px; left: 22px; gap: 7px; }
+  .art-sudoku { --s: clamp(54px, 5.6vw, 72px); top: -30px; }
+  .art-crossword { --s: clamp(38px, 4.3vw, 52px); top: 22px; left: 22px; }
+  .art-numbers { --s: clamp(64px, 7.6vw, 98px); top: 24px; left: 22px; gap: 8px; }
+  .art-suika { width: 74%; top: -8px; }
+}
+
+@media (hover: hover) {
+  .game-card:hover { transform: translateY(-4px); }
+  .profile-card:hover { background: color-mix(in srgb, var(--surface-soft) 88%, var(--fg)); }
+}
