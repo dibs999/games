@@ -7,6 +7,7 @@ import {
   DIFFICULTIES,
   DIFFICULTY_KEYS,
   RULES_FROM,
+  minCrossings,
   generatePuzzle,
   buildPuzzle,
   makeRandom,
@@ -121,13 +122,33 @@ for (const difficulty of DIFFICULTY_KEYS) {
   });
 }
 
+// Je Stufe 20 Beispielrätsel für die nächsten beiden Tests (einmal erzeugt, das dauert am längsten).
+const SAMPLES = Object.fromEntries(
+  DIFFICULTY_KEYS.map((difficulty) => [difficulty, Array.from({ length: 20 }, (_, seed) => generatePuzzle(difficulty, makeRandom(seed)))]),
+);
+
+test('Kein Wort hängt fast frei: mindestens zwei Kreuzungen, bei langen Wörtern jeder dritte Buchstabe', () => {
+  assert.deepEqual([3, 6, 7, 9, 10, 13].map(minCrossings), [2, 2, 3, 3, 4, 5]);
+  for (const difficulty of DIFFICULTY_KEYS) {
+    for (const [seed, puzzle] of SAMPLES[difficulty].entries()) {
+      const { words, cellWords } = buildPuzzle(puzzle);
+      const crossed = (word) => word.cells.filter((i) => cellWords[i].every((position) => position >= 0));
+      for (const word of words) {
+        assert.ok(crossed(word).length >= minCrossings(word.len), `${difficulty} ${seed}: ${word.answer} hat ${crossed(word).length} Kreuzungen`);
+      }
+      // Alle Wörter hängen zusammen: von einem aus sind über Kreuzungen alle erreichbar.
+      const reached = new Set([0]);
+      for (const position of reached) for (const i of crossed(words[position])) for (const next of cellWords[i]) reached.add(next);
+      assert.equal(reached.size, words.length, `${difficulty} ${seed}: Gitter zerfällt`);
+    }
+  }
+});
+
 test('Mischung der Wortstufen: nicht zu leicht, nicht zu schwer', () => {
   // Anteil der Stufen 1, 2 und 3 über viele Rätsel. Die Gewichte allein verraten ihn nicht (siehe logic.js).
   const shares = (difficulty) => {
     const count = [0, 0, 0];
-    for (let seed = 1; seed <= 25; seed++) {
-      for (const [i] of generatePuzzle(difficulty, makeRandom(seed)).words) count[WORDS[i][2] - 1] += 1;
-    }
+    for (const { words } of SAMPLES[difficulty]) for (const [i] of words) count[WORDS[i][2] - 1] += 1;
     const total = count.reduce((sum, n) => sum + n, 0);
     return count.map((n) => n / total);
   };
@@ -164,8 +185,8 @@ test('Neue Regeln gelten erst ab dem Stichtag, davor bleibt alles beim Alten', (
   // Auch das erste Tagesrätsel nach den neuen Regeln darf sich nie mehr ändern.
   const first = dailyPuzzle('2026-12-26');
   assert.equal(first.difficulty, 'hard');
-  assert.deepEqual([first.w, first.h], [14, 14]);
-  assert.deepEqual(first.words, [[872, 0, 2, 0], [794, 0, 3, 1], [556, 0, 9, 0], [678, 0, 11, 1], [726, 1, 1, 1], [840, 2, 0, 0], [606, 2, 6, 1], [694, 2, 9, 0], [716, 2, 9, 1], [548, 3, 4, 0], [336, 4, 13, 1], [272, 5, 1, 0], [838, 5, 2, 1], [1074, 5, 4, 1], [446, 5, 8, 0], [1004, 5, 8, 1], [288, 5, 10, 1], [856, 7, 2, 0], [649, 7, 6, 1], [267, 9, 3, 0], [992, 9, 7, 1], [1081, 9, 10, 0], [1109, 9, 11, 1], [510, 11, 6, 0]]);
+  assert.deepEqual([first.w, first.h], [14, 13]);
+  assert.deepEqual(first.words, [[533, 0, 11, 1], [937, 1, 7, 1], [632, 1, 10, 0], [901, 1, 13, 1], [1056, 3, 9, 0], [876, 3, 9, 1], [859, 4, 5, 0], [830, 4, 5, 1], [313, 6, 2, 0], [940, 6, 4, 1], [614, 7, 12, 1], [739, 8, 0, 1], [846, 9, 0, 0], [418, 9, 2, 1], [423, 9, 5, 1], [546, 9, 9, 1], [995, 10, 9, 0], [544, 11, 5, 0], [891, 12, 0, 0], [616, 12, 9, 0]]);
 });
 
 test('Tagesrätsel: Stufe nach Wochentag, jeder Tag hat ein anderes Rätsel', () => {

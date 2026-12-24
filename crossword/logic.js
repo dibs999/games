@@ -15,19 +15,20 @@ export { makeRandom, hashString };
 
 // size: Kantenlänge des Spielfelds, in dem gebaut wird (am Ende wird auf den belegten Bereich beschnitten).
 // words: so viele Wörter soll das Rätsel haben (von, bis). weights: Gewicht der Wortstufen bei der Auswahl.
+// firm: jedes Wort muss sich oft genug mit anderen kreuzen (minCrossings).
 // Die Gewichte wirken viel stärker, als sie aussehen (0.35 zu 3 hieß: 97 % schwere Wörter). Was wirklich
-// herauskommt, prüft der Test "Mischung der Wortstufen": mittel etwa 25/65/10 %, schwer etwa 0/40/60 %.
+// herauskommt, prüft der Test "Mischung der Wortstufen": mittel etwa 25/60/15 %, schwer etwa 0/40/60 %.
 export const DIFFICULTIES = {
-  easy: { label: 'Leicht', size: 10, words: [10, 12], weights: { 1: 1 } },
-  medium: { label: 'Mittel', size: 12, words: [15, 18], weights: { 1: 1, 2: 1.4, 3: 0.6 } },
-  hard: { label: 'Schwer', size: 14, words: [20, 24], weights: { 2: 1, 3: 1 } },
+  easy: { label: 'Leicht', size: 10, words: [10, 12], weights: { 1: 1 }, firm: true },
+  medium: { label: 'Mittel', size: 12, words: [15, 18], weights: { 1: 1, 2: 1.4, 3: 0.6 }, firm: true },
+  hard: { label: 'Schwer', size: 14, words: [20, 24], weights: { 2: 1, 3: 1 }, firm: true },
 };
-// Bis zum Stichtag gelten für Tagesrätsel und Duelle noch die alten Gewichte, damit alle dasselbe Rätsel haben.
+// Bis zum Stichtag gelten für Tagesrätsel und Duelle noch die alten Regeln, damit alle dasselbe Rätsel haben.
 export const RULES_FROM = '2026-12-26';
 const OLD_DIFFICULTIES = {
-  easy: DIFFICULTIES.easy,
-  medium: { ...DIFFICULTIES.medium, weights: { 2: 2.2, 3: 0.8 } },
-  hard: { ...DIFFICULTIES.hard, weights: { 2: 0.35, 3: 3.0 } },
+  easy: { ...DIFFICULTIES.easy, firm: false },
+  medium: { ...DIFFICULTIES.medium, weights: { 2: 2.2, 3: 0.8 }, firm: false },
+  hard: { ...DIFFICULTIES.hard, weights: { 2: 0.35, 3: 3.0 }, firm: false },
 };
 export const DIFFICULTY_KEYS = Object.keys(DIFFICULTIES);
 
@@ -36,9 +37,20 @@ const DOWN = 1;
 const ATTEMPTS = 8;
 const MAX_ATTEMPTS = 24;
 const POOL_SIZE = 160; // so viele Wörter werden pro Rätsel in Betracht gezogen
+// Für fest verankerte Gitter (firm, siehe minCrossings):
+const FIRM_POOL_SIZE = 600; // größere Auswahl, denn nicht jedes Wort passt an zwei Stellen zugleich
+const SHARE = 0.15; // Anteil der Auswahl, der bei jedem Schritt angesehen wird
+const REPAIR_STEPS = 150; // so viele Schritte, um lose Wörter durch besser verankerte zu ersetzen
 
 export const answerOf = (index) => WORDS[index][0];
 export const clueOf = (index) => WORDS[index][1];
+
+// Je Wort: an welchen Stellen ein Buchstabe vorkommt, z. B. { E: [0, 3], L: [1], B: [2] }.
+const LETTER_POSITIONS = WORDS.map(([answer]) => {
+  const at = {};
+  [...answer].forEach((letter, k) => (at[letter] ??= []).push(k));
+  return at;
+});
 
 // ---------- Bauen ----------
 
@@ -124,6 +136,46 @@ function boundingBox(grid) {
   return { minR, maxR, minC, maxC };
 }
 
+// So viele Buchstaben eines Wortes müssen sich mindestens mit anderen Wörtern kreuzen: zwei, bei langen Wörtern
+// jeder dritte. Sonst hängt ein Wort fast frei im Gitter, und wer den Hinweis nicht weiß, kommt nicht weiter.
+export const minCrossings = (length) => Math.max(2, Math.ceil(length / 3));
+
+function cellsOf(grid, [index, r, c, dir]) {
+  return Array.from(answerOf(index), (_, k) => (dir === DOWN ? r + k : r) * grid.size + (dir === ACROSS ? c + k : c));
+}
+
+const crossingsOf = (grid, entry) => cellsOf(grid, entry).filter((i) => grid.across[i] && grid.down[i]).length;
+const isLoose = (grid, entry) => crossingsOf(grid, entry) < minCrossings(answerOf(entry[0]).length);
+
+function remove(grid, entry) {
+  const own = entry[3] === ACROSS ? grid.across : grid.down;
+  const other = entry[3] === ACROSS ? grid.down : grid.across;
+  for (const i of cellsOf(grid, entry)) {
+    own[i] = false;
+    if (other[i]) grid.crossings -= 1;
+    else grid.letters[i] = '';
+  }
+  grid.placed.splice(grid.placed.indexOf(entry), 1);
+}
+
+// Entfernt lose Wörter, bis keines mehr übrig ist, und behält vom Rest das größte zusammenhängende Stück.
+function removeLoose(grid) {
+  for (let entry; (entry = grid.placed.find((e) => isLoose(grid, e))); ) remove(grid, entry);
+  const parts = [];
+  const open = new Set(grid.placed);
+  for (const start of grid.placed) {
+    if (!open.delete(start)) continue;
+    const part = [start];
+    for (const entry of part) {
+      const cells = new Set(cellsOf(grid, entry));
+      for (const e of open) if (e[3] !== entry[3] && cellsOf(grid, e).some((i) => cells.has(i))) open.delete(e) && part.push(e);
+    }
+    parts.push(part);
+  }
+  parts.sort((a, b) => b.length - a.length);
+  for (const entry of parts.slice(1).flat()) remove(grid, entry);
+}
+
 // Auswahl der Wörter für ein Rätsel: zufällig, aber die Stufen der Schwierigkeit nach gewichtet.
 function weightedPool(spec, random) {
   const keyed = [];
@@ -134,7 +186,46 @@ function weightedPool(spec, random) {
     keyed.push({ index, key: Math.pow(random(), 1 / weight) });
   });
   keyed.sort((a, b) => b.key - a.key || a.index - b.index);
-  return keyed.slice(0, POOL_SIZE).map((entry) => entry.index);
+  return keyed.slice(0, spec.firm ? FIRM_POOL_SIZE : POOL_SIZE).map((entry) => entry.index);
+}
+
+// Die beste Stelle für ein weiteres Wort: { index, r, c, dir, crossings } oder null.
+// firm: nur Stellen, an denen das Wort gleich genug Kreuzungen hat.
+function bestPlacement(grid, pool, used, spec, random, firm) {
+  const box = boundingBox(grid);
+  // Felder, an denen noch gekreuzt werden kann, und davon die in losen Wörtern.
+  const free = [...grid.letters.keys()].filter((i) => grid.letters[i] && !(grid.across[i] && grid.down[i]));
+  const loose = new Set(spec.firm && !firm ? grid.placed.filter((entry) => isLoose(grid, entry)).flatMap((entry) => cellsOf(grid, entry)) : []);
+  let best = null;
+  for (const index of pool) {
+    if (used.has(index)) continue;
+    const word = answerOf(index);
+    for (const i of free) {
+      const positions = LETTER_POSITIONS[index][grid.letters[i]];
+      if (!positions) continue;
+      const r = Math.floor(i / grid.size);
+      const c = i % grid.size;
+      for (const k of positions) {
+        for (const dir of [ACROSS, DOWN]) {
+          if (dir === ACROSS ? grid.across[i] : grid.down[i]) continue;
+          const r0 = dir === DOWN ? r - k : r;
+          const c0 = dir === ACROSS ? c - k : c;
+          const crossings = crossingsIfPlaced(grid, word, r0, c0, dir);
+          if (crossings < (firm ? minCrossings(word.length) : 1)) continue;
+          const r1 = dir === DOWN ? r0 + word.length - 1 : r0;
+          const c1 = dir === ACROSS ? c0 + word.length - 1 : c0;
+          const area = (Math.max(box.maxR, r1) - Math.min(box.minR, r0) + 1) * (Math.max(box.maxC, c1) - Math.min(box.minC, c0) + 1);
+          // Viele Kreuzungen und ein kompaktes Feld sind gut; bei gleicher Kreuzungszahl bevorzugen wir passende Stufen.
+          const tierBonus = (spec.weights[WORDS[index][2]] ?? 0) * 6;
+          let score = crossings * 100 + tierBonus - area + random() * 0.5;
+          // Wer ein loses Wort kreuzt, verankert es.
+          if (loose.size > 0) score += 150 * cellsOf(grid, [index, r0, c0, dir]).filter((j) => loose.has(j)).length;
+          if (!best || score > best.score) best = { score, index, r: r0, c: c0, dir, crossings };
+        }
+      }
+    }
+  }
+  return best;
 }
 
 function buildAttempt(spec, random) {
@@ -149,40 +240,27 @@ function buildAttempt(spec, random) {
   place(grid, first, Math.floor(spec.size / 2), Math.floor((spec.size - firstWord.length) / 2), ACROSS, 0);
   used.add(first);
 
-  while (grid.placed.length < target) {
-    const box = boundingBox(grid);
-    let best = null;
-    for (const index of pool) {
-      if (used.has(index)) continue;
-      const word = answerOf(index);
-      for (let i = 0; i < grid.letters.length; i++) {
-        const have = grid.letters[i];
-        if (!have) continue;
-        const r = Math.floor(i / grid.size);
-        const c = i % grid.size;
-        for (let k = 0; k < word.length; k++) {
-          if (word[k] !== have) continue;
-          for (const dir of [ACROSS, DOWN]) {
-            if (dir === ACROSS ? grid.across[i] : grid.down[i]) continue;
-            const r0 = dir === DOWN ? r - k : r;
-            const c0 = dir === ACROSS ? c - k : c;
-            const crossings = crossingsIfPlaced(grid, word, r0, c0, dir);
-            if (crossings < 1) continue;
-            const r1 = dir === DOWN ? r0 + word.length - 1 : r0;
-            const c1 = dir === ACROSS ? c0 + word.length - 1 : c0;
-            const area = (Math.max(box.maxR, r1) - Math.min(box.minR, r0) + 1) * (Math.max(box.maxC, c1) - Math.min(box.minC, c0) + 1);
-            // Viele Kreuzungen und ein kompaktes Feld sind gut; bei gleicher Kreuzungszahl bevorzugen wir passende Stufen.
-            const tierBonus = (spec.weights[WORDS[index][2]] ?? 0) * 6;
-            const score = crossings * 100 + tierBonus - area + random() * 0.5;
-            if (!best || score > best.score) best = { score, index, r: r0, c: c0, dir, crossings };
-          }
-        }
-      }
-    }
-    if (!best) break;
+  const add = (firm) => {
+    // Jedes Mal nur eine zufällige Teilmenge ansehen: schneller, und es kommen nicht immer dieselben Wörter.
+    const some = spec.firm && !firm ? pool.filter(() => random() < SHARE) : pool;
+    const best = bestPlacement(grid, some, used, spec, random, firm);
+    if (!best) return false;
     place(grid, best.index, best.r, best.c, best.dir, best.crossings);
     used.add(best.index);
+    return true;
+  };
+  while (grid.placed.length < target && add(false));
+  if (!spec.firm) return grid;
+
+  // Lose Wörter nach und nach ersetzen: eines heraus, dafür eines hinein, das die übrigen besser verankert.
+  for (let step = 0; step < REPAIR_STEPS; step++) {
+    const loosest = grid.placed.filter((entry) => isLoose(grid, entry)).sort((a, b) => crossingsOf(grid, a) - crossingsOf(grid, b))[0];
+    if (!loosest && grid.placed.length >= spec.words[0]) break;
+    const added = grid.placed.length < spec.words[1] && add(false);
+    if (!added && grid.placed.length > 1) remove(grid, loosest ?? grid.placed.at(-1));
   }
+  removeLoose(grid);
+  while (grid.placed.length < target && add(true));
   return grid;
 }
 
@@ -201,7 +279,7 @@ export function generatePuzzle(difficulty, random = Math.random, dayKey = RULES_
   const spec = (dayKey < RULES_FROM ? OLD_DIFFICULTIES : DIFFICULTIES)[difficulty];
   let best = null;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    if (attempt >= ATTEMPTS && best.grid.placed.length >= spec.words[0]) break;
+    if (attempt >= (spec.firm ? 1 : ATTEMPTS) && best.grid.placed.length >= spec.words[0]) break;
     const grid = buildAttempt(spec, random);
     const box = boundingBox(grid);
     const area = (box.maxR - box.minR + 1) * (box.maxC - box.minC + 1);
