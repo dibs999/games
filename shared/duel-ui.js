@@ -25,7 +25,7 @@ function writeSaved(key, value) {
   }
 }
 
-// Lädt das Duell aus der Adresse. create(level, random, id) baut das Spiel dazu.
+// Lädt das Duell aus der Adresse. create(level, random, id, at) baut das Spiel dazu (at: Zeit der Herausforderung).
 // Ergebnis: null (kein Duell), { error } oder das Duell mit play (Spielstand), save(), finish(result), refresh().
 export async function loadDuel(profile, game, create) {
   const id = new URLSearchParams(location.search).get('duell');
@@ -47,7 +47,7 @@ export async function loadDuel(profile, game, create) {
   const saved = readSaved(key);
   const duel = {
     ...info,
-    play: saved?.id === gameId ? saved : { ...create(info.level, duelRandom(id), gameId), id: gameId },
+    play: saved?.id === gameId ? saved : { ...create(info.level, duelRandom(id), gameId, info.at), id: gameId },
     save: () => writeSaved(key, duel.mine ? null : duel.play),
     finish(result) {
       duel.mine = result;

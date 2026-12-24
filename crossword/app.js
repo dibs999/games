@@ -278,7 +278,9 @@ async function loadAndStart() {
       goToHub({ switchProfile: true });
       return;
     }
-    startWithProfile(profile, await loadDuel(profile, 'crossword', (level, random, id) => newGame(generatePuzzle(level, random), id)));
+    // Das Rätsel folgt den Regeln vom Tag der Herausforderung, damit beide dasselbe bekommen.
+    const createDuel = (level, random, id, at) => newGame(generatePuzzle(level, random, berlinDayKey(new Date(at))), id);
+    startWithProfile(profile, await loadDuel(profile, 'crossword', createDuel));
   } catch (error) {
     els.loadStatus.textContent = error.message || 'Profil konnte nicht geladen werden.';
     const retry = el('button', 'button button-secondary', 'Erneut versuchen');
