@@ -15,10 +15,19 @@ export { makeRandom, hashString };
 
 // size: Kantenlänge des Spielfelds, in dem gebaut wird (am Ende wird auf den belegten Bereich beschnitten).
 // words: so viele Wörter soll das Rätsel haben (von, bis). weights: Gewicht der Wortstufen bei der Auswahl.
+// Die Gewichte wirken viel stärker, als sie aussehen (0.35 zu 3 hieß: 97 % schwere Wörter). Was wirklich
+// herauskommt, prüft der Test "Mischung der Wortstufen": mittel etwa 25/65/10 %, schwer etwa 0/40/60 %.
 export const DIFFICULTIES = {
   easy: { label: 'Leicht', size: 10, words: [10, 12], weights: { 1: 1 } },
-  medium: { label: 'Mittel', size: 12, words: [15, 18], weights: { 2: 2.2, 3: 0.8 } },
-  hard: { label: 'Schwer', size: 14, words: [20, 24], weights: { 2: 0.35, 3: 3.0 } },
+  medium: { label: 'Mittel', size: 12, words: [15, 18], weights: { 1: 1, 2: 1.4, 3: 0.6 } },
+  hard: { label: 'Schwer', size: 14, words: [20, 24], weights: { 2: 1, 3: 1 } },
+};
+// Bis zum Stichtag gelten für Tagesrätsel und Duelle noch die alten Gewichte, damit alle dasselbe Rätsel haben.
+export const RULES_FROM = '2026-12-26';
+const OLD_DIFFICULTIES = {
+  easy: DIFFICULTIES.easy,
+  medium: { ...DIFFICULTIES.medium, weights: { 2: 2.2, 3: 0.8 } },
+  hard: { ...DIFFICULTIES.hard, weights: { 2: 0.35, 3: 3.0 } },
 };
 export const DIFFICULTY_KEYS = Object.keys(DIFFICULTIES);
 
@@ -187,8 +196,9 @@ function trim(grid) {
 }
 
 // Erzeugt ein Rätsel der gewünschten Stufe. Gibt immer dasselbe zurück, wenn random dieselbe Folge liefert.
-export function generatePuzzle(difficulty, random = Math.random) {
-  const spec = DIFFICULTIES[difficulty];
+// dayKey: Tag, nach dessen Regeln gebaut wird (bei Tagesrätseln und Duellen nötig, sonst die neuesten).
+export function generatePuzzle(difficulty, random = Math.random, dayKey = RULES_FROM) {
+  const spec = (dayKey < RULES_FROM ? OLD_DIFFICULTIES : DIFFICULTIES)[difficulty];
   let best = null;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     if (attempt >= ATTEMPTS && best.grid.placed.length >= spec.words[0]) break;
@@ -287,7 +297,7 @@ export function dailyDifficulty(dayKey) {
 export function dailyPuzzle(dayKey) {
   const difficulty = dailyDifficulty(dayKey);
   const random = makeRandom((hashString(`kreuzwort-tag-${dayKey}`) ^ dayNumber(dayKey)) >>> 0);
-  return { ...generatePuzzle(difficulty, random), day: dayKey };
+  return { ...generatePuzzle(difficulty, random, dayKey), day: dayKey };
 }
 
 // ---------- Hilfen für die Oberfläche ----------

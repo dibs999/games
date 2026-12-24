@@ -205,6 +205,11 @@ npm test
 jederzeit verbessern. Das Tagesrätsel hängt von der Liste ab; auch der Aufbau in `crossword/logic.js` darf sich nicht
 ändern (Test "Tagesrätsel bleibt stabil").
 
+Wie schwer ein Rätsel wird, bestimmt vor allem die Mischung der Stufen (`weights` in `crossword/logic.js`): mittlere
+Rätsel haben etwa 25 % Wörter der Stufe 1, 65 % der Stufe 2 und 10 % der Stufe 3, schwere etwa 40 % Stufe 2 und 60 %
+Stufe 3. Neue Gewichte brauchen einen Stichtag (`RULES_FROM`), damit laufende Tagesrätsel und Duelle für alle gleich
+bleiben.
+
 ## Wortlisten (Wordle)
 
 - **Erlaubte Wörter:** alle Wörter mit fünf Buchstaben aus
